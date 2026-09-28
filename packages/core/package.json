@@ -1,0 +1,17 @@
+{
+  "name": "@tradex/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lógica compartida de Tradex: indicadores, apalancamiento, riesgo y esquemas de datos.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^4.1.0"
+  }
+}

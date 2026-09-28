@@ -1,0 +1,1 @@
+-- Datos de ejemplo para desarrollo local. Se cargan con: npx supabase db reset

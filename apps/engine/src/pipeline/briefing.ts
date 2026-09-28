@@ -1,0 +1,143 @@
+import {
+  ANALYSIS_MODES,
+  AssetAnalysisSchema,
+  IdeasResponseSchema,
+  MarketRecapSchema,
+  type AnalysisMode,
+  type AssetAnalysis,
+  type MarketRecap,
+} from "@tradex/core";
+import { AiClient, type AiCallRecord } from "../ai/client";
+import {
+  ANALYST_SYSTEM,
+  PROMPT_VERSION,
+  RECAP_SYSTEM,
+  analysesBlock,
+  analystPrompt,
+  marketContextBlock,
+  recapPrompt,
+  strategistInstruction,
+  strategistSystem,
+} from "../ai/prompts";
+import { config } from "../config";
+import { mapLimit } from "../lib/concurrency";
+import { collectSnapshot, type AssetSnapshot, type MarketSnapshot } from "../market/snapshot";
+import { buildModeBriefing, type AnalyzedAsset, type ModeBriefing } from "./ideas";
+
+export interface BriefingResult {
+  generatedAt: string;
+  promptVersion: string;
+  models: { scan: string; ideas: string };
+  snapshot: MarketSnapshot;
+  recap: MarketRecap | null;
+  analyses: Array<{ symbol: string; analysis: AssetAnalysis }>;
+  briefings: ModeBriefing[];
+  aiCalls: AiCallRecord[];
+  costUsd: number;
+  warnings: string[];
+}
+
+export interface BriefingOptions {
+  modes?: readonly AnalysisMode[];
+  log?: (message: string) => void;
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** El briefing completo: datos del mercado → resumen → análisis por moneda → ideas por modo. */
+export async function runBriefing(options: BriefingOptions = {}): Promise<BriefingResult> {
+  const log = options.log ?? (() => {});
+  const modes = options.modes ?? ANALYSIS_MODES;
+  const ai = new AiClient();
+  const warnings: string[] = [];
+
+  const snapshot = await collectSnapshot({
+    universeSize: config.universeSize,
+    analyzeCount: config.analyzeCount,
+    log,
+  });
+  warnings.push(...snapshot.warnings);
+
+  log(`Resumiendo el mercado con ${config.modelScan}…`);
+  let recap: MarketRecap | null = null;
+  try {
+    recap = await ai.structured({
+      label: "resumen",
+      model: config.modelScan,
+      effort: "low",
+      system: RECAP_SYSTEM,
+      prompt: recapPrompt(snapshot),
+      schema: MarketRecapSchema,
+      promptVersion: PROMPT_VERSION,
+    });
+  } catch (error) {
+    warnings.push(`Resumen del mercado: ${message(error)}`);
+  }
+
+  const context = marketContextBlock(snapshot, recap);
+  const analyze = async (asset: AssetSnapshot): Promise<AnalyzedAsset | null> => {
+    try {
+      const analysis = await ai.structured({
+        label: `analisis:${asset.symbol}`,
+        model: config.modelScan,
+        effort: "low",
+        system: ANALYST_SYSTEM,
+        sharedContext: context,
+        prompt: analystPrompt(asset),
+        schema: AssetAnalysisSchema,
+        promptVersion: PROMPT_VERSION,
+      });
+      return { asset, analysis: { ...analysis, symbol: asset.symbol } };
+    } catch (error) {
+      warnings.push(`Análisis de ${asset.symbol}: ${message(error)}`);
+      return null;
+    }
+  };
+
+  log(`Analizando ${snapshot.assets.length} monedas con ${config.modelScan}…`);
+  // La primera llamada va sola para dejar el contexto en caché; el resto va en paralelo.
+  const [first, ...rest] = snapshot.assets;
+  const analyzed = first ? [await analyze(first), ...(await mapLimit(rest, 4, analyze))] : [];
+  const analyses = analyzed.filter((a): a is AnalyzedAsset => a !== null);
+  if (analyses.length === 0) throw new Error("No se pudo analizar ninguna moneda. Revisa los avisos.");
+
+  const bySymbol = new Map(analyses.map((a) => [a.asset.symbol, a]));
+  const system = strategistSystem(config.maxIdeaLeverage);
+  const strategistContext = `${context}\n\n${analysesBlock(analyses)}`;
+  const briefings: ModeBriefing[] = [];
+
+  // En secuencia: la segunda y la tercera llamada reutilizan la caché de la primera.
+  for (const mode of modes) {
+    log(`Creando ideas para el modo ${mode} con ${config.modelIdeas}…`);
+    try {
+      const response = await ai.structured({
+        label: `ideas:${mode}`,
+        model: config.modelIdeas,
+        effort: "high",
+        system,
+        sharedContext: strategistContext,
+        prompt: strategistInstruction(mode),
+        schema: IdeasResponseSchema,
+        promptVersion: PROMPT_VERSION,
+      });
+      briefings.push(buildModeBriefing(mode, response.marketNote, response.ideas, bySymbol, config.maxIdeaLeverage));
+    } catch (error) {
+      warnings.push(`Ideas del modo ${mode}: ${message(error)}`);
+    }
+  }
+
+  return {
+    generatedAt: new Date().toISOString(),
+    promptVersion: PROMPT_VERSION,
+    models: { scan: config.modelScan, ideas: config.modelIdeas },
+    snapshot,
+    recap,
+    analyses: analyses.map((a) => ({ symbol: a.asset.symbol, analysis: a.analysis })),
+    briefings,
+    aiCalls: ai.calls,
+    costUsd: ai.totalCostUsd,
+    warnings,
+  };
+}

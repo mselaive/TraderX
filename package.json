@@ -1,0 +1,31 @@
+{
+  "name": "tradex",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @tradex/web",
+    "db:start": "npx supabase@2.118.0 start",
+    "db:stop": "npx supabase@2.118.0 stop",
+    "db:env": "node scripts/local-env.mjs",
+    "db:types": "npx supabase@2.118.0 gen types typescript --local > apps/web/src/lib/database.types.ts",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "scan": "npm run scan -w @tradex/engine",
+    "briefing": "npm run briefing -w @tradex/engine --",
+    "briefing:reglas": "npm run reglas -w @tradex/engine --",
+    "db:migrate": "npm run migrate -w @tradex/engine"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

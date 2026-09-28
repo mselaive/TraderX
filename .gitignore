@@ -1,0 +1,32 @@
+# Dependencias
+node_modules/
+
+# Secretos: nunca se suben al repositorio
+.env
+.env.local
+.env.*.local
+
+# Builds y salidas
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Reportes generados por el motor
+apps/engine/reports/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+
+# Supabase local
+supabase/.temp/
+supabase/.branches/
+
+# Configuración local de herramientas
+.claude/

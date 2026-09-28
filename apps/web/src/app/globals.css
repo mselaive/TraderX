@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+/*
+ * Tradex: mesa de riesgo de un exchange. Oscuro como una terminal de trading,
+ * un solo acento dorado para acciones y marca, verde/rojo sólo para dirección y
+ * resultados, y la escala de riesgo sólo para el semáforo.
+ */
+@theme {
+  /* Superficies: cada nivel sube pocos puntos de luz. */
+  --color-board: #0b0e11;
+  --color-panel: #15181d;
+  --color-raised: #1c2027;
+  --color-inset: #0f1216;
+  --color-rule: rgb(255 255 255 / 0.08);
+  --color-rule-strong: rgb(255 255 255 / 0.14);
+
+  /* Tinta: principal, secundaria, metadatos y deshabilitado. */
+  --color-ink: #eaecef;
+  --color-ink-2: #a1a8b3;
+  --color-ink-3: #6b7380;
+  --color-ink-4: #474e59;
+
+  /* Dorado: el único acento. */
+  --color-gold: #f5b82e;
+  --color-gold-hover: #f8c85a;
+  --color-gold-ink: #16181c;
+
+  /* Mercado: velas alcistas y bajistas. */
+  --color-bull: #2ebd85;
+  --color-bear: #ef4b5f;
+
+  /* Semáforo de riesgo: conservadora → peligrosa. */
+  --color-risk-1: #2ebd85;
+  --color-risk-2: #b7d443;
+  --color-risk-3: #f2912b;
+  --color-risk-4: #ef4b5f;
+}
+
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-board);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+p,
+li,
+dd {
+  text-wrap: pretty;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-gold) 35%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+  }
+}

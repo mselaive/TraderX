@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+  <body style="margin:0;padding:24px;background:#f4f6f9;font-family:Arial,Helvetica,sans-serif;color:#0f1720">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="480" cellspacing="0" cellpadding="0" style="background:#ffffff;border-radius:12px;padding:32px">
+            <tr>
+              <td>
+                <p style="margin:0 0 8px;font-size:20px;font-weight:bold">Tradex</p>
+                <p style="margin:0 0 16px;font-size:16px">Recibimos una solicitud para cambiar tu contraseña.</p>
+                <p style="margin:0 0 24px">
+                  <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/panel/cuenta/clave"
+                     style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold">
+                    Elegir una contraseña nueva
+                  </a>
+                </p>
+                <p style="margin:0;font-size:13px;color:#5b6776">Si no lo pediste tú, ignora este correo: tu contraseña sigue igual.</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

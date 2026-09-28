@@ -1,0 +1,5 @@
+# Finales de línea LF en todos los sistemas (evita cambios falsos entre Windows y Mac/Linux).
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.webp binary

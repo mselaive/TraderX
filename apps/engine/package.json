@@ -1,0 +1,26 @@
+{
+  "name": "@tradex/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Motor de Tradex: recolecta datos del mercado cripto, pide análisis a la IA y arma el briefing diario.",
+  "scripts": {
+    "scan": "tsx src/cli.ts scan",
+    "briefing": "tsx src/cli.ts briefing",
+    "reglas": "tsx src/cli.ts reglas",
+    "migrate": "tsx src/cli.ts migrate",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.128.0",
+    "@supabase/supabase-js": "^2.57.0",
+    "@tradex/core": "*",
+    "fast-xml-parser": "^5.2.0",
+    "postgres": "^3.4.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8"
+  }
+}
