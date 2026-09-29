@@ -6,6 +6,7 @@ export {
   getMarkPrices,
   getPriceCandles,
   getPriceRangeSince,
+  getRecentFunding,
   rangeStart,
   type CandleInterval,
   type FundingCharge,

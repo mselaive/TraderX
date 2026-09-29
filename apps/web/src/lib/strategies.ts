@@ -1,12 +1,15 @@
 import "server-only";
 import { cache } from "react";
 import {
+  isPatternId,
   isStrategyId,
   type BacktestTrade,
+  type Candle,
   type EvidenceLevel,
   type OpenBacktestTrade,
   type OutcomeStats,
   type PairVerdict,
+  type PatternReport,
   type StrategyId,
   type StrategyIdeaMeta,
   type StrategySummary,
@@ -27,6 +30,8 @@ export interface StrategyReportView {
   summaries: StrategySummary[];
   signals: TodaySignal[];
   filtered: PairVerdict[];
+  /** Los patrones de velas y banderas (las pruebas anteriores no los tienen). */
+  patterns: PatternReport | null;
 }
 
 export interface StrategyRunView {
@@ -61,7 +66,19 @@ type ReportRow = {
   summaries: unknown;
   signals: unknown;
   filtered: unknown;
+  patterns: unknown;
 };
+
+/** Los patrones guardados, descartando lo que no tenga la forma esperada. */
+function toPatterns(value: unknown): PatternReport | null {
+  if (typeof value !== "object" || value === null) return null;
+  const report = value as Partial<PatternReport>;
+  if (!report.study || !Array.isArray(report.study.stats)) return null;
+  return {
+    study: { ...report.study, stats: report.study.stats.filter((s) => isPatternId(s.id)) },
+    recent: asArray<PatternReport["recent"][number]>(report.recent).filter((p) => isPatternId(p.id)),
+  };
+}
 
 function toReport(row: ReportRow): StrategyReportView {
   return {
@@ -73,6 +90,7 @@ function toReport(row: ReportRow): StrategyReportView {
     summaries: asArray<StrategySummary>(row.summaries).filter((s) => isStrategyId(s.strategy)),
     signals: asArray<TodaySignal>(row.signals).filter((s) => isStrategyId(s.strategy)),
     filtered: asArray<PairVerdict>(row.filtered),
+    patterns: toPatterns(row.patterns),
   };
 }
 
@@ -129,8 +147,13 @@ export interface DailyClose {
   close: number;
 }
 
-/** Cierres diarios de Binance (datos públicos), guardados una hora en la caché del servidor. */
-export async function getDailyCloses(symbol: string, days = 500): Promise<DailyClose[]> {
+type KlineRow = [number, string, string, string, string, string, number, string];
+
+/**
+ * Velas diarias de Binance (datos públicos), guardadas una hora en la caché del servidor. La última
+ * es siempre la del día en curso, todavía abierta.
+ */
+async function dailyKlines(symbol: string, days: number): Promise<KlineRow[]> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const response = await Promise.race([
@@ -142,11 +165,39 @@ export async function getDailyCloses(symbol: string, days = 500): Promise<DailyC
       }),
     ]);
     if (!response.ok) return [];
-    const rows = (await response.json()) as Array<[number, string, string, string, string]>;
-    return rows.map((r) => ({ t: r[0], close: Number(r[4]) })).filter((c) => Number.isFinite(c.close));
+    const rows: unknown = await response.json();
+    return Array.isArray(rows) ? rows.filter((r): r is KlineRow => Array.isArray(r) && r.length >= 8) : [];
   } catch {
     return [];
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Cierres diarios de Binance (datos públicos), guardados una hora en la caché del servidor. */
+export async function getDailyCloses(symbol: string, days = 500): Promise<DailyClose[]> {
+  const rows = await dailyKlines(symbol, days);
+  return rows.map((r) => ({ t: r[0], close: Number(r[4]) })).filter((c) => Number.isFinite(c.close));
+}
+
+/**
+ * Velas diarias cerradas: la del día en curso no cuenta (sus patrones todavía pueden cambiar). Se
+ * descarta la última siempre, no por su hora de cierre: la respuesta puede venir de la caché de
+ * hace una hora, de cuando esa vela seguía abierta.
+ */
+export async function getDailyCandles(symbol: string, days: number): Promise<Candle[]> {
+  const rows = (await dailyKlines(symbol, days + 1)).slice(0, -1);
+  return rows
+    .map((r) => ({
+      openTime: r[0],
+      open: Number(r[1]),
+      high: Number(r[2]),
+      low: Number(r[3]),
+      close: Number(r[4]),
+      volume: Number(r[5]),
+      closeTime: r[6],
+      quoteVolume: Number(r[7]),
+    }))
+    .filter((c) => [c.open, c.high, c.low, c.close].every((x) => Number.isFinite(x) && x > 0))
+    .slice(-days);
 }

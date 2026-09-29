@@ -96,6 +96,9 @@ interface PositionRow {
   initial_stop: number | null;
   initial_target: number | null;
   best_price: number | null;
+  /** Lo más alto y lo más bajo que tocó mientras estuvo abierta (para el MFE y el MAE). */
+  max_price: number | null;
+  min_price: number | null;
   exit_plan: unknown;
   partial_taken_at: string | null;
   partial_pnl: number | null;
@@ -608,6 +611,9 @@ async function reviewPosition(
   const plan = parseExitPlan(position.exit_plan);
   const entry = Number(position.entry_price);
   const long = position.direction === "long";
+  // Lo más alto y lo más bajo que tocó desde que se abrió: cuánto llegó a ganar y a perder (MFE y MAE).
+  const maxPrice = Math.max(range.high, position.max_price === null ? entry : Number(position.max_price));
+  const minPrice = Math.min(range.low, position.min_price === null ? entry : Number(position.min_price));
 
   // Toma parcial: si el rango llegó a su precio sin tocar el stop (si tocó los dos, se asume lo peor:
   // el stop primero, como en la prueba con el pasado). El resto sigue con la misma revisión.
@@ -656,6 +662,23 @@ async function reviewPosition(
     }
   }
   if (exit) {
+    // Los extremos hasta el cierre: los de antes y el precio de salida, no los de todo el rango (que
+    // puede seguir después de salir; se asume lo peor, el stop primero, como en el resto). Si no se
+    // pueden anotar, el cierre sigue igual: son sólo para medir.
+    const storedMax = position.max_price === null ? entry : Number(position.max_price);
+    const storedMin = position.min_price === null ? entry : Number(position.min_price);
+    try {
+      check(
+        await db
+          .from("positions")
+          .update({ max_price: Math.max(storedMax, exit.price), min_price: Math.min(storedMin, exit.price) })
+          .eq("id", position.id)
+          .eq("status", "abierta"),
+        "anotar los extremos",
+      );
+    } catch (error) {
+      console.error(`Extremos de ${position.symbol}:`, error instanceof Error ? error.message : error);
+    }
     if (await closeInDb(db, summary, position, exit.price, exit.reason)) touched.add(position.portfolio_id);
     return;
   }
@@ -688,7 +711,7 @@ async function reviewPosition(
   const pnl = unrealizedPnl(position.direction, Number(position.quantity), entry, mark);
   const update = db
     .from("positions")
-    .update({ last_price: mark, unrealized_pnl: money(pnl), updated_at: new Date(now).toISOString() })
+    .update({ last_price: mark, unrealized_pnl: money(pnl), max_price: maxPrice, min_price: minPrice, updated_at: new Date(now).toISOString() })
     .eq("id", position.id)
     .eq("status", "abierta");
   // El resultado se calculó con el tamaño leído: si otra revisión tomó la parte entretanto, no se guarda

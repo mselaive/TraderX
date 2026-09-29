@@ -1,4 +1,4 @@
-import { ANALYSIS_MODES, STRATEGIES, isWithinTolerance, type AnalysisMode, type OutcomeStatus } from "@tradex/core";
+import { ANALYSIS_MODES, STRATEGIES, isWithinTolerance, type AnalysisMode, type ExcursionSummary, type OutcomeStatus } from "@tradex/core";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -293,7 +293,44 @@ function TraderHistory({ stats }: { stats: TraderStats }) {
           {stats.bySymbol.length > 10 && <p className="text-xs text-ink-3">Y {stats.bySymbol.length - 10} monedas más.</p>}
         </div>
       )}
+      {stats.excursions && stats.excursions.trades >= 3 && <Excursions summary={stats.excursions} />}
     </Panel>
+  );
+}
+
+/** "+1,2R", "−0,6R" o "0R" (el signo, del número ya redondeado). */
+function inR(value: number): string {
+  const rounded = Number(value.toFixed(1));
+  return `${rounded > 0 ? "+" : rounded < 0 ? "−" : ""}${formatNumber(Math.abs(rounded), 1)}R`;
+}
+
+/**
+ * Cuánto llegaron a ganar y a perder tus operaciones antes de cerrarse (el MFE y el MAE de diarios
+ * de trading como Tradervue): si cierras muy pronto, o si las perdedoras iban ganando antes.
+ */
+function Excursions({ summary }: { summary: ExcursionSummary }) {
+  return (
+    <div className="space-y-2 border-t border-rule pt-4">
+      <p className="text-xs font-medium text-ink-2">Cuánto llegaron a ganar y a perder antes de cerrarse (MFE y MAE)</p>
+      <p className="text-sm text-ink-2">
+        En tus últimas {summary.trades} operaciones, llegaron a ganar en promedio{" "}
+        <span className="font-medium text-bull tabular-nums">{inR(summary.avgMfeR)}</span> y a perder{" "}
+        <span className="font-medium text-bear tabular-nums">{inR(summary.avgMaeR)}</span> antes de cerrar en{" "}
+        <span className="font-medium text-ink tabular-nums">{inR(summary.avgResultR)}</span>. R es lo que arriesgabas hasta el stop.
+      </p>
+      {summary.losersReached1R > 0 && (
+        <p className="text-sm text-ink-2">
+          {summary.losersReached1R} de tus {summary.losers} {summary.losers === 1 ? "operación perdedora llegó" : "operaciones perdedoras llegaron"} a ganar 1R o
+          más antes de darse vuelta: con «Stop a la entrada al ganar 1R» habrían cerrado sin pérdida.
+        </p>
+      )}
+      {summary.winnersCapturePct !== null && (
+        <p className="text-sm text-ink-2">
+          Tus ganadoras se llevaron el {formatNumber(Math.max(0, summary.winnersCapturePct), 0)}% de lo que llegaron a ganar
+          {summary.winnersCapturePct < 50 ? ": podrías estar cerrando muy pronto (o el stop móvil devuelve mucho)." : "."}
+        </p>
+      )}
+    </div>
   );
 }
 

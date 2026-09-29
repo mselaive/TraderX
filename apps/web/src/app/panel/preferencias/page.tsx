@@ -54,6 +54,7 @@ export default async function PreferencesPage() {
               briefing: prefs.telegram_briefing,
               alerts: prefs.telegram_alerts,
               signals: prefs.telegram_signals,
+              weekly: prefs.telegram_weekly,
               briefingHour: prefs.briefing_hour,
             }}
           />

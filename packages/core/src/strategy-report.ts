@@ -1,3 +1,6 @@
+import type { PatternReport } from "./pattern-study";
+import type { RuinResult } from "./ruin";
+import type { SentimentRow } from "./sentiment";
 import type { BacktestTrade, EvidenceLevel, OpenBacktestTrade, YearResult } from "./backtest";
 import type { PortfolioRangeResult } from "./portfolio-backtest";
 import type { ExitPlan } from "./portfolio";
@@ -150,6 +153,16 @@ export interface StrategySummary {
   shuffle?: ShuffleResult;
   /** ¿Depende de una sola moneda o de una sola operación? El promedio sin la mejor de cada una. */
   outliers?: StrategyOutliers;
+  /**
+   * ¿Cuánto arriesgar por operación? El riesgo de ruina de Van Tharp con sus operaciones en R, para
+   * varios % por operación (ver riskOfRuin). No existe en reportes anteriores.
+   */
+  ruin?: RuinResult[];
+  /**
+   * Los resultados según el sentimiento del día de la señal (el Fear & Greed de alternative.me), por
+   * dirección. No existe en reportes anteriores.
+   */
+  bySentiment?: SentimentRow[];
 }
 
 export interface StrategyOutliers {
@@ -193,6 +206,8 @@ export interface StrategyReport {
   signals: TodaySignal[];
   /** Monedas que hoy no sirven para las estrategias, con el motivo. */
   filtered: PairVerdict[];
+  /** Los patrones de velas y banderas: si le ganan al azar y cuáles aparecieron en los últimos días. */
+  patterns?: PatternReport;
 }
 
 /** Resumen corto de una prueba, para guardarlo junto a la idea. */

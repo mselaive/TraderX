@@ -1,5 +1,5 @@
-import { STRATEGIES, correlatedPositions, locksFor, type CorrelatedPosition, type Direction, type SensitivityCell, type StrategyIdeaMeta } from "@tradex/core";
-import { getMarkPrices } from "@tradex/portfolio";
+import { STRATEGIES, agendaLines, betaTo, correlatedPositions, locksFor, type CorrelatedPosition, type Direction, type RecentFunding, type SensitivityCell, type StrategyIdeaMeta } from "@tradex/core";
+import { getMarkPrices, getRecentFunding } from "@tradex/portfolio";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,6 +12,7 @@ import { LevelsChart } from "@/components/levels-chart";
 import { HeadlineCard, safeUrl } from "@/components/news";
 import { Change, DirectionBadge, Panel, RiskMeter, cn } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { getEconomicCalendar } from "@/lib/calendar";
 import { getAccount, getOperation, getRequestTime, type CoinQuote } from "@/lib/data";
 import { formatDateTime, formatDrawdown, formatNumber, formatPct, formatPrice, formatSignedPct, formatUsd, timeAgo } from "@/lib/format";
 import { distancePct, ideaEntry, riskAt } from "@/lib/idea-risk";
@@ -20,7 +21,8 @@ import { HORIZON_LABEL, MODE_LABEL, RISK_LABEL } from "@/lib/labels";
 import { getIdeaOutcome, type IdeaOutcomeView } from "@/lib/outcomes";
 import { getPortfolioOverview, getProtectionStatus } from "@/lib/portfolio";
 import { sensitivityVerdict } from "@/lib/sensitivity";
-import { getDailyCloses, getStrategyReport, getStrategyRuns, parseStrategyMeta, type StrategyRunView } from "@/lib/strategies";
+import { getDailyCandles, getDailyCloses, getStrategyReport, getStrategyRuns, parseStrategyMeta, type StrategyRunView } from "@/lib/strategies";
+import { DailyPatterns } from "./daily-patterns";
 import { OperationPlanner, type TradePortfolio } from "./operation-planner";
 
 export const metadata: Metadata = { title: "Operación" };
@@ -65,6 +67,66 @@ async function correlationsFor(
     ...c,
     portfolioIds: [...new Set(open.filter((p) => p.symbol === c.symbol && p.direction === c.direction).map((p) => p.portfolio_id))],
   }));
+}
+
+/**
+ * Cómo se mueve la moneda: cuánto amplifica los movimientos de BTC (la beta de los últimos 90 días)
+ * y cuántas cuentas de Binance están en long. Si casi todos apuestan lo mismo, sus stops y
+ * liquidaciones pueden empujar el precio en contra.
+ */
+function CoinBehavior({
+  base,
+  beta,
+  longShortRatio,
+  direction,
+}: {
+  base: string;
+  beta: { beta: number; correlation: number } | null;
+  longShortRatio: number | null;
+  direction: "long" | "short";
+}) {
+  const longPct = longShortRatio !== null && longShortRatio > 0 ? (longShortRatio / (1 + longShortRatio)) * 100 : null;
+  const crowded = longPct !== null && (direction === "long" ? longPct >= 70 : longPct <= 30);
+  const showBeta = beta !== null && base !== "BTC";
+  if (!showBeta && longPct === null) return null;
+  return (
+    <Panel className="space-y-3 p-5">
+      <h2 className="text-lg font-semibold text-ink">Cómo se mueve {base}</h2>
+      {showBeta && (
+        <p className="text-sm text-ink-2">
+          Cuando BTC se mueve 1%, {base} se mueve en promedio{" "}
+          <span className="font-semibold text-ink tabular-nums">{formatNumber(beta.beta, 1)}%</span> (en los últimos 90 días, con una correlación
+          de {formatNumber(beta.correlation, 2, 2)}).
+          {beta.correlation < 0.5
+            ? " La correlación es baja: se mueve bastante por su cuenta, no sólo con el mercado."
+            : beta.beta >= 1.3
+              ? " Se mueve más que BTC: con el mismo apalancamiento, arriesgas más."
+              : beta.beta <= 0.7
+                ? " Se mueve menos que BTC."
+                : ""}
+        </p>
+      )}
+      {longPct !== null && (
+        <p className="text-sm text-ink-2">
+          De las cuentas de Binance con posiciones en {base}, <span className="font-semibold text-ink tabular-nums">{formatNumber(longPct, 0)}%</span>{" "}
+          están en long.
+          {crowded &&
+            (direction === "long"
+              ? " Casi todos apuestan a que sube: si baja, sus stops y liquidaciones pueden empujarlo más."
+              : " Casi todos apuestan a que baja: si sube, sus stops y liquidaciones pueden empujarlo más.")}
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+/** El funding de la última semana (si Binance no responde en 3 s, la pantalla sale sin él). */
+async function liveFunding(symbol: string): Promise<RecentFunding | null> {
+  try {
+    return await Promise.race([getRecentFunding(symbol), new Promise<never>((_, reject) => setTimeout(() => reject(new Error("tiempo")), 3000))]);
+  } catch {
+    return null;
+  }
 }
 
 /** Qué pasó con la idea desde que se publicó, según el precio real (lo evalúa el motor cada hora). */
@@ -252,7 +314,7 @@ export default async function OperationPage({ params }: PageProps<"/panel/operac
   const { idea, mode, coin, analysis } = operation;
   const meta = parseStrategyMeta(idea.strategy_meta);
   const overview = getPortfolioOverview(user.id);
-  const [portfolio, live, protection, runs, closes, outcome, report, correlated] = await Promise.all([
+  const [portfolio, live, protection, runs, closes, outcome, report, correlated, calendar, funding, beta, dailyCandles, latestReport] = await Promise.all([
     overview,
     livePrice(idea.symbol),
     getProtectionStatus(user.id, prefs.protections),
@@ -262,7 +324,20 @@ export default async function OperationPage({ params }: PageProps<"/panel/operac
     meta ? getStrategyReport(operation.snapshotId) : Promise.resolve(null),
     // ¿Se mueve junto con lo que ya tienes abierto? En paralelo con lo demás (si Binance no responde, nada).
     overview.then((p) => correlationsFor(idea, p?.open ?? [])).catch(() => []),
+    getEconomicCalendar(),
+    liveFunding(idea.symbol),
+    // Cuánto amplifica a BTC (si Binance no responde, sale sin eso).
+    Promise.all([getDailyCloses("BTCUSDT", 91), getDailyCloses(idea.symbol, 91)])
+      .then(([btc, own]) => betaTo(btc, own))
+      .catch(() => null),
+    // Velas diarias para los patrones (con historia de sobra para el ATR y las banderas).
+    getDailyCandles(idea.symbol, 150).catch(() => []),
+    // Qué se sabe de cada patrón: de la prueba más reciente (la de la operación puede ser vieja).
+    getStrategyReport().catch(() => null),
   ]);
+  const patternVerdicts = new Map((latestReport?.patterns?.study.stats ?? []).map((s) => [s.id, s.verdict]));
+  // Los datos de EE.UU. de las próximas 24 horas (la inflación, el empleo, la Fed): mueven todo el mercado.
+  const agenda = agendaLines(calendar, getRequestTime(), prefs.timezone, 24);
   const strategySummary = meta ? report?.summaries.find((s) => s.strategy === meta.id) : undefined;
   const shrinkVerdict =
     meta?.origin === "propia" && strategySummary?.shrinkingTarget
@@ -390,6 +465,23 @@ export default async function OperationPage({ params }: PageProps<"/panel/operac
               <p className="text-sm text-ink-3">El gráfico aparece con la próxima foto del mercado.</p>
             )}
           </Panel>
+
+          <DailyPatterns
+            base={base}
+            candles={dailyCandles}
+            direction={idea.direction}
+            entry={ideaEntry(idea)}
+            stop={Number(idea.stop)}
+            target={Number(idea.target_1)}
+            verdicts={patternVerdicts}
+          />
+
+          <CoinBehavior
+            base={base}
+            beta={beta}
+            longShortRatio={coin?.derivatives?.longShortRatio ?? null}
+            direction={idea.direction}
+          />
 
           <Panel className="space-y-5 p-5">
             <h2 className="text-lg font-semibold text-ink">Por qué esta operación</h2>
@@ -587,6 +679,8 @@ export default async function OperationPage({ params }: PageProps<"/panel/operac
                 : null
             }
             protectionMode={protection.settings.mode}
+            agenda={agenda}
+            funding={funding}
             timeZone={prefs.timezone}
             now={getRequestTime()}
           />

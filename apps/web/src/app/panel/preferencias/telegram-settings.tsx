@@ -13,6 +13,7 @@ export interface TelegramStatus {
   briefing: boolean;
   alerts: boolean;
   signals: boolean;
+  weekly: boolean;
   briefingHour: number;
 }
 
@@ -45,6 +46,7 @@ export function TelegramSettings({ status, botUsername }: { status: TelegramStat
           <li>• El briefing del día a las {hour}: resumen, noticias, mercado y decisiones.</li>
           <li>• Tus operaciones con un gráfico de cómo se movieron y qué tan cerca están del stop y del objetivo.</li>
           <li>• Un aviso cuando una operación toque el stop, el objetivo o la liquidación.</li>
+          <li>• Si quieres, el domingo un resumen de tu semana y de lo que viene.</li>
         </ul>
         {code ? (
           <div className="space-y-3 rounded-lg border border-gold/30 bg-gold/10 p-4">
@@ -94,6 +96,12 @@ export function TelegramSettings({ status, botUsername }: { status: TelegramStat
           label="Señales al cierre del día"
           hint="Cuando cierra la vela diaria (21:00 en Chile), las señales nuevas de las estrategias probadas: en la prueba se entra en ese momento, no en la mañana."
           defaultChecked={status.signals}
+        />
+        <Toggle
+          name="weekly"
+          label="Resumen de la semana"
+          hint="El domingo a las 20:00: tu resultado de la semana, cómo cerraron tus operaciones, lo que anotaste en tu diario y los datos de EE.UU. de la semana que viene."
+          defaultChecked={status.weekly}
         />
         <div className="flex flex-wrap items-center gap-3">
           <SubmitButton pendingText="Guardando…" variant="secondary">

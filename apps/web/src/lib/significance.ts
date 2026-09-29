@@ -9,8 +9,29 @@ export interface Verdict {
   text: string;
 }
 
-/** ¿Suerte o señal? Según en cuántos sorteos la estrategia promedió más por operación que entrar al azar. */
+/**
+ * ¿Suerte o señal? Con la certeza que cuenta juntas las operaciones de una misma semana (la que
+ * decide si la estrategia da ideas); en las pruebas anteriores, según los sorteos.
+ */
 export function significanceVerdict(result: SignificanceResult): Verdict {
+  if (result.confidencePct !== undefined) {
+    const confidence = Math.round(result.confidencePct);
+    const cases = `${formatNumber(confidence, 0)} de cada 100 casos`;
+    if (confidence >= 95) return { tone: "bull", text: `La señal agrega: le gana a entrar al azar en ${cases}, aun contando juntas las operaciones de una misma semana.` };
+    if (confidence >= 80) {
+      return {
+        tone: "neutral",
+        text: `Le gana al azar en ${cases}: la señal parece agregar algo, pero no es concluyente. Alcanza para dar ideas (el mínimo es 80).`,
+      };
+    }
+    if (confidence > 20) {
+      return {
+        tone: "neutral",
+        text: `No se distingue del azar: le gana en ${cases}. Lo que gana o pierde viene de las salidas y del mercado, no de la señal.`,
+      };
+    }
+    return { tone: "bear", text: `Entrar al azar habría sido mejor en ${formatNumber(100 - confidence, 0)} de cada 100 casos: la señal elige malos momentos para entrar.` };
+  }
   const { beatsRuns: beats, runs } = result;
   const share = runs > 0 ? beats / runs : 0;
   if (share >= 0.95) return { tone: "bull", text: `La señal agrega: le gana a entrar al azar en ${beats} de ${runs} sorteos.` };

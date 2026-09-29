@@ -38,7 +38,12 @@ export function buildSignalsMessage(report: StrategyReport, siteUrl: string): st
       `  Entrada ~${fmtPrice(s.entry)} · stop ${fmtPrice(s.stop)} · objetivo ${fmtPrice(s.target)}${rr === null ? "" : ` (gana ${fmt(rr, 1)} veces lo que arriesga)`}`,
     );
     if (summary && summary.stats.trades > 0) {
-      const random = summary.significance ? `; le gana al azar en ${summary.significance.beatsRuns} de ${summary.significance.runs} sorteos` : "";
+      const test = summary.significance;
+      const random = !test
+        ? ""
+        : test.confidencePct !== undefined
+          ? `; le gana al azar en ${Math.round(test.confidencePct)} de cada 100 casos (contando juntas las operaciones de una misma semana)`
+          : `; le gana al azar en ${test.beatsRuns} de ${test.runs} sorteos`;
       lines.push(
         `  <i>En la prueba: acertó ${fmt(summary.stats.winRatePct ?? 0, 0)}% de ${summary.stats.trades} operaciones, ${summary.stats.avg !== null && summary.stats.avg >= 0 ? "+" : ""}${fmt(summary.stats.avg ?? 0, 2)}% por operación${random}.</i>`,
       );

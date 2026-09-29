@@ -270,3 +270,20 @@ export function fundingPayment(direction: Direction, quantity: number, markPrice
 export function portfolioEquity(cash: number, open: ReadonlyArray<{ margin: number; unrealizedPnl: number }>): number {
   return open.reduce((sum, p) => sum + p.margin + p.unrealizedPnl, cash);
 }
+
+/** El funding reciente de un perpetuo: la tasa promedio de los últimos cobros y cada cuántas horas se cobra. */
+export interface RecentFunding {
+  avgRate: number;
+  intervalHours: number;
+}
+
+/**
+ * Lo que costaría el funding de mantener una posición `days` días con la tasa promedio reciente, en
+ * US$: positivo si la pagas, negativo si la cobras. Con la tasa positiva pagan los longs y cobran
+ * los shorts (y al revés); se cobra sobre el tamaño de la posición, no sobre el margen.
+ */
+export function fundingCost(direction: Direction, notional: number, funding: RecentFunding, days: number): number {
+  const periods = (days * 24) / Math.max(1, funding.intervalHours);
+  const sign = direction === "long" ? 1 : -1;
+  return sign * notional * funding.avgRate * periods;
+}

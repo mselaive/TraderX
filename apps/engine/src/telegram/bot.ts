@@ -2,6 +2,8 @@ import { syncPortfolios } from "@tradex/portfolio";
 import { collectStrategyReport } from "../market/snapshot";
 import { buildAlerts, checkPriceAlerts, createAlertFromText } from "./alerts";
 import { anyoneWantsSignals, buildSignalsMessage, sendDailySignals, signalsDue } from "./signals";
+import { buildPatterns } from "./patterns";
+import { sendWeeklySummaries } from "./weekly";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { config } from "../config";
 import { evaluateOutcomes } from "../pipeline/outcomes";
@@ -47,6 +49,7 @@ const COMMANDS = [
   { command: "alerta", description: "Avisarte de un precio (por ejemplo /alerta SOL 125)" },
   { command: "alertas", description: "Tus alertas de precio" },
   { command: "estrategias", description: "Las estrategias probadas y sus señales de hoy" },
+  { command: "patrones", description: "Qué patrones de velas le ganan al azar y los de hoy" },
   { command: "cerrar", description: "Cerrar una posición (por ejemplo /cerrar SOL)" },
   { command: "ayuda", description: "Qué puedo hacer" },
   { command: "desconectar", description: "Dejar de recibir avisos" },
@@ -66,6 +69,7 @@ const HELP = [
   "/alerta SOL 125 — te aviso cuando SOL llegue a 125 (puedes agregar una nota)",
   "/alertas — tus alertas de precio, con botón para borrarlas",
   "/estrategias — las estrategias probadas y sus señales de hoy",
+  "/patrones — qué patrones de velas y banderas le ganan al azar, y los de los últimos días",
   "/cerrar SOL — cerrar una posición (te pido confirmar)",
   "/desconectar — dejar de recibir avisos",
 ].join("\n");
@@ -194,6 +198,7 @@ export class TradexBot {
     if (name === "/frenos") return this.send(chatId, await buildLocks(this.db, profile, config.siteUrl));
     if (name === "/ideas") return this.send(chatId, await buildIdeaScores(this.db));
     if (name === "/estrategias") return this.send(chatId, await buildStrategies(this.db));
+    if (name === "/patrones") return this.send(chatId, await buildPatterns(this.db, config.siteUrl));
     if (name === "/ordenes") {
       const orders = await buildOrders(this.db, profile);
       return this.api.sendMessage(chatId, orders.html, orders.keyboard);
@@ -514,6 +519,12 @@ export class TradexBot {
 
   private lastOutcomes = 0;
   /** Último día (UTC) cuyas señales al cierre ya se revisaron, y los intentos fallidos de hoy. */
+  /** El resumen de la semana (el domingo desde las 20:00 de cada uno, a quienes lo encendieron). */
+  private async sendWeekly() {
+    const sent = await sendWeeklySummaries(this.db, (chatId, html) => this.send(chatId, [{ html }]), config.siteUrl);
+    if (sent > 0) this.log(`Resumen de la semana enviado a ${sent} ${sent === 1 ? "usuario" : "usuarios"}.`);
+  }
+
   private lastSignalsDay: number | null = null;
   private signalsFailures = 0;
 
@@ -563,6 +574,7 @@ export class TradexBot {
       ["avisar órdenes", () => this.sendOrderAlerts()],
       ["revisar alertas de precio", () => this.checkAlerts()],
       ["avisar señales del cierre", () => this.sendClosingSignals()],
+      ["enviar el resumen de la semana", () => this.sendWeekly()],
       ["enviar briefings", () => this.sendScheduledBriefings()],
       ["evaluar ideas", () => this.evaluateOutcomesHourly()],
     ];

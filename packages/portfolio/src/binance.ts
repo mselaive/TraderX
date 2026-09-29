@@ -84,6 +84,26 @@ export interface FundingCharge {
   markPrice: number | null;
 }
 
+/**
+ * El funding reciente de un perpetuo: la tasa promedio de sus cobros de los últimos `days` días y cada
+ * cuántas horas se cobra (algunos perpetuos cobran cada 4 o cada 1 hora).
+ */
+export async function getRecentFunding(symbol: string, days = 7, now = Date.now()): Promise<{ avgRate: number; intervalHours: number } | null> {
+  const since = Math.floor(now - days * 24 * 60 * MINUTE);
+  const rows = await get<FundingRateRow[]>(`/fapi/v1/fundingRate?symbol=${encodeURIComponent(symbol)}&startTime=${since}&limit=1000`);
+  const events = rows
+    .map((r) => ({ time: r.fundingTime, rate: Number(r.fundingRate) }))
+    .filter((e) => Number.isFinite(e.rate))
+    .sort((a, b) => a.time - b.time);
+  if (events.length < 2) return null;
+  const gaps = events
+    .slice(1)
+    .map((e, i) => e.time - events[i]!.time)
+    .sort((a, b) => a - b);
+  const intervalHours = Math.max(1, Math.round(gaps[Math.floor(gaps.length / 2)]! / 3_600_000));
+  return { avgRate: events.reduce((sum, e) => sum + e.rate, 0) / events.length, intervalHours };
+}
+
 /** Cobros de funding de un perpetuo después de `since` (de los más antiguos a los más nuevos). */
 export async function getFundingSince(symbol: string, since: number): Promise<FundingCharge[]> {
   const rows = await get<FundingRateRow[]>(

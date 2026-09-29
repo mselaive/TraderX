@@ -1,5 +1,6 @@
 import { simulateTrades, type BacktestOptions, type BacktestTrade } from "./backtest";
-import { STRATEGIES, STRATEGY_WARMUP, strategyExitPlan, strategyLevels, type StrategyContext, type StrategyId } from "./strategies";
+import { clusteredEdge } from "./clustered";
+import { STRATEGIES, STRATEGY_WARMUP, strategyExitPlan, strategyLevels, type ExitRules, type StrategyContext, type StrategyId } from "./strategies";
 import type { Candle, Direction } from "./types";
 
 // Dos pruebas de robustez sacadas de Jesse (otro bot de trading de código abierto):
@@ -50,12 +51,27 @@ export function entryAcceptance(
   const n = candles.length;
   const long = new Array<boolean>(n).fill(false);
   const short = new Array<boolean>(n).fill(false);
+  // Con el objetivo en el mástil de la bandera, cualquier día sirve: al azar se usan objetivos en ATR.
+  const rules: ExitRules = exits.target.kind === "mastil" ? { ...exits, target: { kind: "atr", atr: 3 } } : exits;
   for (let i = STRATEGY_WARMUP; i < n - 1; i++) {
     const entry = candles[i + 1]!.open;
-    long[i] = strategyLevels(id, ctx, i, "long", entry, exits) !== null;
-    short[i] = strategyLevels(id, ctx, i, "short", entry, exits) !== null;
+    long[i] = strategyLevels(id, ctx, i, "long", entry, rules) !== null;
+    short[i] = strategyLevels(id, ctx, i, "short", entry, rules) !== null;
   }
   return { long, short };
+}
+
+/**
+ * El objetivo de la bandera es el largo de su mástil, y un día al azar no tiene mástil: las entradas
+ * al azar usan los objetivos de las operaciones de la estrategia (medidos en ATR), sorteando uno
+ * para cada entrada. Así tienen las mismas salidas que la estrategia, que es lo que se compara.
+ */
+function referenceTargetAtrs(reference: readonly BacktestTrade[], stopAtr: number): number[] {
+  return reference.flatMap((t) => {
+    const atrValue = Math.abs(t.entryPrice - t.stop) / stopAtr;
+    const distance = Math.abs(t.target - t.entryPrice);
+    return atrValue > 0 && distance > 0 ? [distance / atrValue] : [];
+  });
 }
 
 /**
@@ -96,6 +112,9 @@ export function randomEntryBacktest(
     const direction: Direction = random() < longShare ? "long" : "short";
     return enter && accepted[direction][i] ? direction : null;
   });
+  const targetAtrs = exits.target.kind === "mastil" ? referenceTargetAtrs(reference, exits.stopAtr) : null;
+  if (targetAtrs && targetAtrs.length === 0) return [];
+  const targetDraws = targetAtrs ? Array.from({ length: n }, () => targetAtrs[Math.floor(random() * targetAtrs.length)]!) : null;
   return simulateTrades(
     symbol,
     candles,
@@ -104,8 +123,9 @@ export function randomEntryBacktest(
       maxBars: exits.maxBars,
       signal: (i) => draws[i] ?? null,
       setup: (i, direction, entryPrice) => {
-        const levels = strategyLevels(id, ctx, i, direction, entryPrice, exits);
-        return levels ? { stop: levels.stop, target: levels.target, plan: strategyExitPlan(id, levels, exits) } : null;
+        const rules: ExitRules = targetDraws ? { ...exits, target: { kind: "atr", atr: targetDraws[i]! } } : exits;
+        const levels = strategyLevels(id, ctx, i, direction, entryPrice, rules);
+        return levels ? { stop: levels.stop, target: levels.target, plan: strategyExitPlan(id, levels, rules) } : null;
       },
     },
     options,
@@ -121,7 +141,18 @@ export interface SignificanceResult {
   randomTrades: number;
   /** Sorteos en que la estrategia promedió más por operación que las entradas al azar. */
   beatsRuns: number;
+  /**
+   * La certeza de que le gana al azar (de 0 a 100), contando juntas las operaciones que entran en una
+   * misma semana: los sorteos las tratan como independientes y dan una certeza de más. Es la que
+   * decide si la estrategia da ideas (las pruebas anteriores no la tienen).
+   */
+  confidencePct?: number;
+  /** En cuántas semanas distintas entraron las operaciones de la estrategia. */
+  periods?: number;
 }
+
+/** Las operaciones que entran en una misma semana cuentan juntas al medir la certeza. */
+export const SIGNIFICANCE_CLUSTER_DAYS = 7;
 
 const percentile = (sorted: readonly number[], p: number): number => {
   if (sorted.length === 0) return Number.NaN;
@@ -129,20 +160,35 @@ const percentile = (sorted: readonly number[], p: number): number => {
   return sorted[index]!;
 };
 
-/** Junta los sorteos al azar (el promedio por operación y cuántas hubo en cada uno) contra la estrategia. */
+/**
+ * Junta los sorteos al azar (el promedio por operación y cuántas hubo en cada uno) contra la
+ * estrategia. Con sus operaciones, mide además la certeza contando juntas las de una misma semana
+ * (contra el promedio de todas las operaciones al azar).
+ */
 export function summarizeSignificance(
   strategyAvgPct: number,
   randomRuns: ReadonlyArray<{ avgPct: number; trades: number }>,
+  trades?: ReadonlyArray<Pick<BacktestTrade, "entryTime" | "returnPct">>,
 ): SignificanceResult | null {
   const valid = randomRuns.filter((r) => r.trades > 0 && Number.isFinite(r.avgPct));
   if (valid.length === 0 || !Number.isFinite(strategyAvgPct)) return null;
   const sorted = valid.map((r) => r.avgPct).sort((a, b) => a - b);
+  const randomTotal = valid.reduce((sum, r) => sum + r.trades, 0);
+  const randomMean = valid.reduce((sum, r) => sum + r.avgPct * r.trades, 0) / randomTotal;
+  const test =
+    trades && trades.length > 0
+      ? clusteredEdge(
+          trades.map((t) => ({ time: t.entryTime, excess: t.returnPct - randomMean })),
+          SIGNIFICANCE_CLUSTER_DAYS * 86_400_000,
+        )
+      : null;
   return {
     runs: valid.length,
     strategyAvgPct,
     randomAvgPct: { p5: percentile(sorted, 0.05), p50: percentile(sorted, 0.5), p95: percentile(sorted, 0.95) },
-    randomTrades: valid.reduce((sum, r) => sum + r.trades, 0) / valid.length,
+    randomTrades: randomTotal / valid.length,
     beatsRuns: valid.filter((r) => strategyAvgPct > r.avgPct).length,
+    ...(test ? { confidencePct: test.confidencePct, periods: test.periods } : {}),
   };
 }
 

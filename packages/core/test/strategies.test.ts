@@ -93,6 +93,34 @@ describe("estrategias con reglas", () => {
     for (const id of STRATEGY_IDS) expect(strategySignal(id, full, STRATEGY_WARMUP - 1)).toBeNull();
   });
 
+  it("la bandera pone el objetivo a un mástil de la entrada (y sin bandera no hay niveles)", () => {
+    // Base plana, mástil de 99 a 120, pausa entre 116 y 119,5 y hoy cierra en 121, sobre la pausa.
+    const rows: Array<[number, number, number, number]> = [
+      ...Array.from({ length: 240 }, () => [100, 101, 99, 100] as [number, number, number, number]),
+      [100, 104, 99.5, 103.5],
+      [103.5, 108, 103, 107.5],
+      [107.5, 112, 107, 111.5],
+      [111.5, 116, 111, 115.5],
+      [115.5, 120, 115, 119.5],
+      [119.5, 119.5, 117, 118],
+      [118, 118.5, 116, 117],
+      [117, 118, 116.5, 117.5],
+      [117.5, 121.5, 117.2, 121],
+    ];
+    const flagCandles: Candle[] = rows.map(([open, high, low, close], i) => ({ openTime: i * DAY, closeTime: (i + 1) * DAY - 1, open, high, low, close, volume: 1, quoteVolume: 1 }));
+    const ctx = buildStrategyContext(flagCandles);
+    const i = flagCandles.length - 1;
+    expect(strategySignal("bandera", ctx, i)).toBe("long");
+    expect(strategySignal("bandera", ctx, i - 1)).toBeNull();
+    const levels = strategyLevels("bandera", ctx, i, "long", 121)!;
+    expect(levels.target).toBeCloseTo(121 + 21, 10);
+    expect(levels.stop).toBeCloseTo(121 - 1.5 * ctx.atr14[i]!, 10);
+    expect(strategyLevels("bandera", ctx, i - 1, "long", 118)).toBeNull();
+    const farther = scaledExits(STRATEGIES.bandera.exits, 1, 1.25);
+    expect(farther.target).toEqual({ kind: "mastil", factor: 1.25 });
+    expect(strategyLevels("bandera", ctx, i, "long", 121, farther)!.target).toBeCloseTo(121 + 1.25 * 21, 10);
+  });
+
   it("la ruptura necesita cerrar sobre el máximo de 20 días con volumen alto", () => {
     const flat: Candle[] = Array.from({ length: 260 }, (_, i) => {
       const wobble = i % 2 === 0 ? 1 : -1;

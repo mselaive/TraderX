@@ -1,3 +1,5 @@
+import type { EconomicEvent } from "@tradex/core";
+import { EconomicAgenda } from "@/components/economic-agenda";
 import { CoinIcon } from "@/components/coin-icon";
 import { Sparkline } from "@/components/sparkline";
 import { Change, Panel, PanelHeader, SectionHeading, cn } from "@/components/ui";
@@ -63,11 +65,16 @@ export function MarketSection({
   universe,
   assets,
   traditional,
+  calendar,
+  now,
   timeZone,
 }: {
   universe: CoinQuote[];
   assets: AnalyzedCoin[];
   traditional: TraditionalMarket[];
+  /** La agenda económica de la semana (los datos de EE.UU. que mueven al cripto). */
+  calendar: EconomicEvent[];
+  now: number;
   timeZone: string;
 }) {
   const byChange = [...universe].sort((a, b) => b.change24hPct - a.change24hPct);
@@ -96,6 +103,8 @@ export function MarketSection({
           </div>
         </div>
       )}
+
+      <EconomicAgenda events={calendar} now={now} timeZone={timeZone} />
 
       <div className="grid gap-4 md:grid-cols-2">
         <Panel className="reveal overflow-hidden">

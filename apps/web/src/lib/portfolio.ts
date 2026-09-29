@@ -6,11 +6,14 @@ import {
   isStrategyId,
   localDay,
   outcomeStats,
+  summarizeExcursions,
+  tradeExcursion,
   parseProtections,
   portfolioHeats,
   protectionLookbackMs,
   worstHeat,
   type DayResult,
+  type ExcursionSummary,
   type OutcomeStats,
   type ProtectionLock,
   type PortfolioHeat,
@@ -319,6 +322,8 @@ export interface TraderStats {
   bySource: Array<{ key: string; label: string; stats: OutcomeStats }>;
   /** Resultados en cada moneda (como /performance de freqtrade), de la que más ganó a la que más perdió. */
   bySymbol: Array<{ symbol: string; stats: OutcomeStats }>;
+  /** Cuánto llegaron a ganar y a perder antes de cerrarse (MFE y MAE), de las que tienen los extremos anotados. */
+  excursions: ExcursionSummary | null;
   funding: number;
   fees: number;
 }
@@ -333,7 +338,9 @@ export async function getTraderStats(portfolioIds: string[], equityPortfolioId: 
     // Las más nuevas (la base entrega hasta 1.000 filas); se dan vuelta para las rachas.
     supabase
       .from("positions")
-      .select("symbol, realized_pnl, margin, margin_released, close_reason, opened_at, closed_at, funding, fees, ideas(strategy)")
+      .select(
+        "symbol, direction, entry_price, initial_stop, close_price, max_price, min_price, partial_price, realized_pnl, margin, margin_released, close_reason, opened_at, closed_at, funding, fees, ideas(strategy)",
+      )
       .in("portfolio_id", portfolioIds)
       .neq("status", "abierta")
       .order("closed_at", { ascending: false })
@@ -374,9 +381,30 @@ export async function getTraderStats(portfolioIds: string[], equityPortfolioId: 
     bySymbol: [...symbols.entries()]
       .map(([symbol, values]) => ({ symbol, stats: outcomeStats(values.map((value) => ({ value }))) }))
       .sort((a, b) => b.stats.total - a.stats.total),
+    excursions: summarizeExcursions(
+      rows.flatMap((p) => {
+        const excursion = tradeExcursion({
+          direction: p.direction,
+          entry: Number(p.entry_price),
+          initialStop: p.initial_stop === null ? null : Number(p.initial_stop),
+          exit: Number(p.close_price),
+          maxPrice: p.max_price === null ? null : Number(p.max_price),
+          minPrice: p.min_price === null ? null : Number(p.min_price),
+          partial: partialOf(p),
+        });
+        return excursion && p.close_price !== null ? [excursion] : [];
+      }),
+    ),
     funding: rows.reduce((sum, p) => sum + Number(p.funding ?? 0), 0),
     fees: rows.reduce((sum, p) => sum + Number(p.fees ?? 0), 0),
   };
+}
+
+/** La toma parcial de una posición cerrada: su precio y qué parte cerró (el margen devuelto sobre el original). */
+function partialOf(p: { partial_price: number | null; margin: number; margin_released: number | null }): { price: number; fraction: number } | null {
+  const released = Number(p.margin_released ?? 0);
+  const original = Number(p.margin) + released;
+  return p.partial_price === null || !(released > 0) || !(original > 0) ? null : { price: Number(p.partial_price), fraction: released / original };
 }
 
 /**

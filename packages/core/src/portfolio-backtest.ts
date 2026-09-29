@@ -1,5 +1,6 @@
 import type { BacktestTrade } from "./backtest";
 import { activeProtections, locksFor, protectionLookbackMs, type ClosedTradeInfo, type ProtectionSettings } from "./protections";
+import { drawdownPeriods, type DrawdownPeriod } from "./drawdowns";
 import { maxDrawdownPct } from "./stats";
 
 // Un portafolio que sigue una estrategia en todas las monedas a la vez, como el resumen de
@@ -44,6 +45,8 @@ export interface PortfolioBacktestResult {
   to: number;
   /** Valor del portafolio al final de cada semana con cierres (para el gráfico). */
   curve: Array<{ t: number; equity: number }>;
+  /** Las peores caídas (hasta 3) y cuándo se recuperó cada una, con todos los cierres (no sólo los del gráfico). */
+  drawdowns?: DrawdownPeriod[];
 }
 
 /** El resultado típico de varios sorteos, con el peor y el mejor (ver simulatePortfolioRange). */
@@ -156,6 +159,7 @@ export function simulatePortfolio(
     from,
     to,
     curve: [...weekly.values()],
+    drawdowns: drawdownPeriods(points).slice(0, 3),
   };
 }
 

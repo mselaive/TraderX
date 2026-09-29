@@ -66,6 +66,14 @@ describe("señales al cierre del día", () => {
     expect(text).not.toContain("ALGO");
   });
 
+  it("con la certeza agrupada por semana, muestra esa en vez de los sorteos", () => {
+    const withConfidence = report([signal({})]);
+    withConfidence.summaries[0]!.significance = { ...withConfidence.summaries[0]!.significance!, confidencePct: 93.5, periods: 151 };
+    const text = buildSignalsMessage(withConfidence, "http://localhost:3000")!;
+    expect(text).toContain("le gana al azar en 94 de cada 100 casos (contando juntas las operaciones de una misma semana)");
+    expect(text).not.toContain("sorteos");
+  });
+
   it("sin señales nuevas no hay mensaje", () => {
     expect(buildSignalsMessage(report([signal({ accepted: false })]), "http://localhost:3000")).toBeNull();
     expect(buildSignalsMessage(report([]), "http://localhost:3000")).toBeNull();

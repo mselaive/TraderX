@@ -1,14 +1,16 @@
 import { fmt, fmtPrice } from "./format";
 import { adx, atr, bollinger, ema, macd, rollingMax, rollingMin, rsi, sma } from "./indicators";
+import { flagAt, type FlagPattern } from "./patterns";
 import type { ExitPlan } from "./portfolio";
 import type { Candle, Direction } from "./types";
 
 // Estrategias con reglas fijas: el código decide cuándo hay señal, sin IA. Los parámetros son
 // los clásicos de cada estrategia y no se ajustan mirando el pasado, para no engañarnos: una
-// estrategia afinada con la historia se ve perfecta en la prueba y falla en el futuro.
+// estrategia afinada con la historia se ve perfecta en la prueba y falla en el futuro. (La
+// bandera es la excepción: quedó sólo alcista después de ver que la bajista perdía.)
 // Todas usan velas diarias cerradas: la señal aparece al cierre y se entra en la vela siguiente.
 
-export const STRATEGY_IDS = ["cruce-medias", "retroceso", "ruptura", "rebote-bandas", "giro-macd"] as const;
+export const STRATEGY_IDS = ["cruce-medias", "retroceso", "ruptura", "rebote-bandas", "giro-macd", "bandera"] as const;
 export type StrategyId = (typeof STRATEGY_IDS)[number];
 
 export function isStrategyId(value: unknown): value is StrategyId {
@@ -18,8 +20,11 @@ export function isStrategyId(value: unknown): value is StrategyId {
 export interface ExitRules {
   /** Stop inicial, en ATR diarios ("días normales") desde la entrada. */
   stopAtr: number;
-  /** Objetivo en ATR desde la entrada, o la media de 20 días (para volver a la media). */
-  target: { kind: "atr"; atr: number } | { kind: "media" };
+  /**
+   * Objetivo en ATR desde la entrada, la media de 20 días (para volver a la media) o el largo del
+   * mástil de la bandera desde la entrada (`factor` veces).
+   */
+  target: { kind: "atr"; atr: number } | { kind: "media" } | { kind: "mastil"; factor: number };
   /** Mover el stop a la entrada cuando la ganancia llegue a N veces lo arriesgado (R). */
   breakevenAtR: number | null;
   /** Stop móvil a N ATR del mejor precio, desde que la ganancia llegue a `afterR` veces lo arriesgado. */
@@ -139,6 +144,25 @@ export const STRATEGIES: Record<StrategyId, StrategyInfo> = {
     failsWhen: "En mercados sin dirección: el MACD da giros falsos seguidos.",
     lesson: "El MACD sólo mide impulso. Filtrarlo con la tendencia de fondo evita operar contra la corriente.",
   },
+  bandera: {
+    id: "bandera",
+    name: "Bandera alcista",
+    style: "Patrón del gráfico",
+    summary: "Después de una subida fuerte y una pausa corta y estrecha, compra cuando el precio rompe la pausa hacia arriba.",
+    long: [
+      "Un mástil: el precio subió al menos 3 días normales (ATR) en 3 a 10 velas.",
+      "Una bandera: después, de 3 a 12 velas de pausa estrecha (su rango es a lo más la mitad del mástil), sin pasar el techo del mástil ni devolver más de la mitad de la subida.",
+      "Hoy el precio cierra sobre el techo de la pausa.",
+    ],
+    short: [
+      "No opera la bandera bajista (una caída, una pausa y una ruptura hacia abajo): en la prueba perdió plata y le fue peor que a entrar al azar.",
+    ],
+    exits: { stopAtr: 1.5, target: { kind: "mastil", factor: 1 }, breakevenAtR: 1, trailing: null, maxBars: 20 },
+    worksWhen: "Cuando una subida fuerte sólo se toma un respiro y sigue.",
+    failsWhen: "Cuando la pausa era el final de la subida: rompe un día y se devuelve.",
+    lesson:
+      "El objetivo clásico es repetir el largo del mástil desde la ruptura (la «regla de medida» de los libros de patrones). Ojo: al principio operaba también la bandera bajista, y se dejó fuera después de ver que perdía. Esa decisión se tomó mirando el pasado, así que el resultado puede verse algo mejor de lo que será.",
+  },
 };
 
 /** Velas necesarias antes de la primera señal (la EMA 200 necesita historia para estabilizarse). */
@@ -162,12 +186,15 @@ export interface StrategyContext {
   volumeAvg20: number[];
   high20: number[];
   low20: number[];
+  /** La bandera que rompe en cada vela (o null). */
+  flags: Array<FlagPattern | null>;
 }
 
 export function buildStrategyContext(candles: readonly Candle[]): StrategyContext {
   const close = candles.map((c) => c.close);
   const bb = bollinger(close, 20, 2);
   const m = macd(close);
+  const atr14 = atr(candles, 14);
   return {
     candles,
     close,
@@ -175,7 +202,7 @@ export function buildStrategyContext(candles: readonly Candle[]): StrategyContex
     ema50: ema(close, 50),
     ema200: ema(close, 200),
     rsi14: rsi(close, 14),
-    atr14: atr(candles, 14),
+    atr14,
     adx14: adx(candles, 14).adx,
     bbMiddle: bb.middle,
     bbUpper: bb.upper,
@@ -194,6 +221,7 @@ export function buildStrategyContext(candles: readonly Candle[]): StrategyContex
       candles.map((c) => c.low),
       20,
     ),
+    flags: candles.map((_, i) => flagAt(candles, atr14, i)),
   };
 }
 
@@ -240,6 +268,8 @@ const SIGNALS: Record<StrategyId, SignalRule> = {
     if (m0 >= s0 && m1 < s1 && m1 > 0 && p < e200) return "short";
     return null;
   },
+  // Sólo la bandera alcista: la bajista perdió en la prueba (ver la lección de la estrategia).
+  bandera: (c, i) => (c.flags[i]?.direction === "long" ? "long" : null),
 };
 
 /** ¿La estrategia da señal al cierre de la vela i? Sólo mira velas hasta la i. */
@@ -266,6 +296,11 @@ export function describeSignal(id: StrategyId, ctx: StrategyContext, i: number, 
       return `Cerró en ${close}, ${long ? "bajo la banda inferior" : "sobre la banda superior"} (${fmtPrice(long ? ctx.bbLower[i]! : ctx.bbUpper[i]!)}), con RSI ${fmt(ctx.rsi14[i]!, 0)} y ADX ${fmt(ctx.adx14[i]!, 0)}.`;
     case "giro-macd":
       return `El MACD cruzó ${long ? "sobre" : "bajo"} su señal ${long ? "bajo" : "sobre"} cero, con el precio ${long ? "sobre" : "bajo"} la EMA 200 (${fmtPrice(ctx.ema200[i]!)}).`;
+    case "bandera": {
+      const flag = ctx.flags[i];
+      if (!flag) return `Cerró en ${close}, rompiendo una bandera.`;
+      return `${long ? "Subió" : "Bajó"} de ${fmtPrice(flag.poleStart)} a ${fmtPrice(flag.poleEnd)} (el mástil), hizo una pausa de ${i - flag.flagFrom} días entre ${fmtPrice(flag.flagLow)} y ${fmtPrice(flag.flagHigh)} y cerró en ${close}, ${long ? "sobre" : "bajo"} la pausa.`;
+    }
   }
 }
 
@@ -284,13 +319,18 @@ const MIN_TARGET_ATR = 0.75;
 /**
  * Las mismas reglas de salida con el stop y el objetivo más cerca o más lejos (0,75 = un 25 % más
  * cerca). Sirve para ver si una estrategia gana sólo con sus números exactos. Un objetivo en la
- * media no se escala: depende del precio, no de una distancia.
+ * media no se escala: depende del precio, no de una distancia. El del mástil sí (es una distancia).
  */
 export function scaledExits(exits: ExitRules, stopFactor: number, targetFactor: number): ExitRules {
   return {
     ...exits,
     stopAtr: exits.stopAtr * stopFactor,
-    target: exits.target.kind === "atr" ? { kind: "atr", atr: exits.target.atr * targetFactor } : exits.target,
+    target:
+      exits.target.kind === "atr"
+        ? { kind: "atr", atr: exits.target.atr * targetFactor }
+        : exits.target.kind === "mastil"
+          ? { kind: "mastil", factor: exits.target.factor * targetFactor }
+          : exits.target,
   };
 }
 
@@ -312,6 +352,10 @@ export function strategyLevels(
   let target: number;
   if (rules.target.kind === "atr") {
     target = entry + sign * rules.target.atr * atrValue;
+  } else if (rules.target.kind === "mastil") {
+    const flag = ctx.flags[i];
+    if (!flag) return null;
+    target = entry + sign * rules.target.factor * flag.poleHeight;
   } else {
     target = ctx.bbMiddle[i]!;
     if (!Number.isFinite(target) || sign * (target - entry) < MIN_TARGET_ATR * atrValue) return null;

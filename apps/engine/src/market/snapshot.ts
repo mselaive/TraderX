@@ -6,7 +6,7 @@ import { coinInfoFor, getCoinInfo, type CoinInfo } from "./coins";
 import { screenPair } from "./filters";
 import { getDailyHistory, getFundingHistory } from "./history";
 import { getRecentNews, newsForAsset, type NewsItem } from "./news";
-import { getFearGreed, getGlobalMarket, type FearGreed, type GlobalMarket } from "./sentiment";
+import { getFearGreed, getFearGreedHistory, getGlobalMarket, type FearGreed, type GlobalMarket } from "./sentiment";
 import { getTraditionalMarkets, type TraditionalMarket } from "./traditional";
 import { buildUniverse, interestScore, selectForAnalysis, type UniverseAsset } from "./universe";
 
@@ -75,9 +75,14 @@ interface DailyData {
   candles: Candle[];
 }
 
-/** Filtros de monedas, historial de funding y la prueba de las cinco estrategias. */
+/** Filtros de monedas, historial de funding y la prueba de las estrategias (y de los patrones). */
 async function strategyReportFor(withDaily: readonly DailyData[], warnings: string[]): Promise<StrategyReport> {
   const now = Date.now();
+  // El sentimiento de cada día, para ver cómo le va a cada estrategia con miedo o con codicia.
+  const fearGreed = await getFearGreedHistory().catch((error: unknown) => {
+    warnings.push(`Sin el historial del Fear & Greed, no se mide por sentimiento (${message(error)})`);
+    return new Map<number, number>();
+  });
   const inputs = await mapLimit(
     withDaily.filter((w) => w.candles.length > 0),
     4,
@@ -106,7 +111,7 @@ async function strategyReportFor(withDaily: readonly DailyData[], warnings: stri
       };
     },
   );
-  return buildStrategyReport(inputs, now);
+  return buildStrategyReport(inputs, now, fearGreed);
 }
 
 /** Sólo la prueba de las estrategias, sin noticias ni análisis (para `npm run estrategias`). */

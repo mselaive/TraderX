@@ -249,6 +249,17 @@ describe("¿suerte o señal? y qué aguantar", () => {
     expect(worse.text).toContain("mejor en 40 de 40");
   });
 
+  it("con la certeza agrupada por semana, decide ella y no los sorteos", () => {
+    const grouped = (confidencePct: number) => ({ ...significance(40), confidencePct, periods: 74 });
+    // 40 de 40 sorteos, pero contando juntas las de una misma semana la certeza es 91: no concluyente.
+    expect(significanceVerdict(grouped(91.1))).toMatchObject({ tone: "neutral" });
+    expect(significanceVerdict(grouped(91.1)).text).toContain("91 de cada 100 casos");
+    expect(significanceVerdict(grouped(91.1)).text).toContain("no es concluyente");
+    expect(significanceVerdict(grouped(97)).text).toContain("La señal agrega");
+    expect(significanceVerdict(grouped(66)).text).toContain("No se distingue del azar");
+    expect(significanceVerdict(grouped(3)).text).toContain("mejor en 97 de cada 100");
+  });
+
   it("avisa si todo lo que gana viene de una sola moneda", () => {
     const outliers = (without: number | null) => ({
       bestCoin: "0G",

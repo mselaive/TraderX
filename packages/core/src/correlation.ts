@@ -51,6 +51,26 @@ export function correlation(x: readonly number[], y: readonly number[]): number 
   return Math.max(-1, Math.min(1, cov / Math.sqrt(varX * varY)));
 }
 
+/**
+ * Cuánto se mueve una moneda cuando el mercado (BTC) se mueve 1 %: la beta, con los rendimientos
+ * diarios de las fechas que tienen las dos, y su correlación. null con menos de 20 días.
+ */
+export function betaTo(market: readonly DailyCloseLike[], coin: readonly DailyCloseLike[]): { beta: number; correlation: number } | null {
+  const [x, y] = alignedReturns(market, coin);
+  const r = correlation(x, y);
+  if (r === null) return null;
+  const n = Math.min(x.length, y.length);
+  const meanX = x.reduce((sum, v) => sum + v, 0) / n;
+  const meanY = y.reduce((sum, v) => sum + v, 0) / n;
+  let cov = 0;
+  let varX = 0;
+  for (let i = 0; i < n; i++) {
+    cov += (x[i]! - meanX) * (y[i]! - meanY);
+    varX += (x[i]! - meanX) ** 2;
+  }
+  return varX > 0 ? { beta: cov / varX, correlation: r } : null;
+}
+
 export interface CorrelatedPosition {
   symbol: string;
   direction: Direction;

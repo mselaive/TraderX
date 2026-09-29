@@ -1,6 +1,8 @@
 import {
   DEFAULT_PROTECTIONS,
+  SENTIMENT_BUCKETS,
   STRATEGIES,
+  drawdownPeriods,
   isStrategyId,
   monthlyReturns,
   parseProtections,
@@ -8,6 +10,9 @@ import {
   type ExitRules,
   type OutcomeStats,
   type PortfolioProtections,
+  type RuinResult,
+  type SentimentBucket,
+  type SentimentRow,
   type ShuffleResult,
   type SignificanceResult,
   type StrategyOutliers,
@@ -57,7 +62,9 @@ function exitLines(exits: ExitRules): string[] {
   lines.push(
     exits.target.kind === "atr"
       ? `Objetivo a ${days(exits.target.atr)}: gana ${formatNumber(exits.target.atr / exits.stopAtr, 1)} veces lo que arriesga.`
-      : "Objetivo en la media de 20 días: la idea es que el precio vuelva a su promedio.",
+      : exits.target.kind === "mastil"
+        ? `Objetivo: ${exits.target.factor === 1 ? "el largo del mástil" : `${formatNumber(exits.target.factor, 2)} veces el largo del mástil`} desde la entrada (la «regla de medida» de los libros de patrones).`
+        : "Objetivo en la media de 20 días: la idea es que el precio vuelva a su promedio.",
   );
   if (exits.breakevenAtR !== null) {
     lines.push("Cuando gana lo mismo que arriesga (1R), el stop pasa a la entrada: desde ahí ya no puede perder.");
@@ -126,6 +133,7 @@ function PortfolioPanel({ portfolio }: { portfolio: NonNullable<StrategySummary[
           </div>
         ))}
       </dl>
+      <WorstDrawdowns portfolio={portfolio} />
       {portfolio.curve.length > 1 && (
         <div className="space-y-2 border-t border-rule pt-4">
           <h3 className="text-sm font-semibold text-ink">Mes a mes</h3>
@@ -143,6 +151,202 @@ function PortfolioPanel({ portfolio }: { portfolio: NonNullable<StrategySummary[
         </p>
       )}
       {portfolio.protections && <ProtectionsComparison portfolio={portfolio} braked={portfolio.protections} />}
+    </Panel>
+  );
+}
+
+const monthShort = new Intl.DateTimeFormat("es", { month: "short", year: "numeric", timeZone: "UTC" });
+const DAY_MS = 86_400_000;
+
+/** "3 semanas" o "7 meses". */
+function span(ms: number): string {
+  const days = ms / DAY_MS;
+  if (days < 45) {
+    const weeks = Math.max(1, Math.round(days / 7));
+    return `${weeks} ${weeks === 1 ? "semana" : "semanas"}`;
+  }
+  const months = Math.round(days / 30.4);
+  return `${months} ${months === 1 ? "mes" : "meses"}`;
+}
+
+/**
+ * Las tres peores caídas del portafolio y cuánto tardó en recuperarse cada una (el drawdown_details
+ * de QuantStats): lo que habría que aguantar sin abandonar la estrategia.
+ */
+function WorstDrawdowns({ portfolio }: { portfolio: NonNullable<StrategySummary["portfolio"]> }) {
+  // Las del motor (con todos los cierres); en reportes viejos, desde la curva del gráfico.
+  const periods = (portfolio.drawdowns ?? drawdownPeriods([{ t: portfolio.from, equity: portfolio.startEquity }, ...portfolio.curve]))
+    .filter((p) => p.depthPct >= 1)
+    .slice(0, 3);
+  if (periods.length === 0) return null;
+  return (
+    <div className="space-y-2 border-t border-rule pt-4">
+      <h3 className="text-sm font-semibold text-ink">Las peores caídas</h3>
+      <ul className="space-y-1.5 text-sm text-ink-2">
+        {periods.map((p) => (
+          <li key={p.start} className="flex gap-3">
+            <span className="w-12 shrink-0 font-semibold text-bear tabular-nums">{formatDrawdown(p.depthPct, 0)}</span>
+            <span>
+              Desde {monthShort.format(p.start)}: tocó fondo en {monthShort.format(p.valley)} y{" "}
+              {p.end === null ? (
+                <span className="font-medium text-risk-4">todavía no se recupera</span>
+              ) : (
+                `volvió a su máximo en ${monthShort.format(p.end)} (${span(p.end - p.start)} después de empezar)`
+              )}
+              .
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-ink-3">
+        Con las operaciones cerradas. Mientras dura una caída hay que seguir la estrategia sin abandonarla: es lo que la prueba dice que hay
+        que aguantar.
+      </p>
+    </div>
+  );
+}
+
+/** "0 %", "menos de 1 %" o "12 %", con color según qué tan probable es. */
+function OddsCell({ value }: { value: number | undefined }) {
+  if (value === undefined) return <td className="py-2 text-right text-ink-3">—</td>;
+  const text = value === 0 ? "0%" : value < 1 ? "< 1%" : `${formatNumber(value, 0)}%`;
+  return <td className={cn("py-2 text-right tabular-nums", value >= 10 ? "text-bear" : value >= 1 ? "text-risk-3" : "text-ink-2")}>{text}</td>;
+}
+
+/**
+ * ¿Cuánto arriesgar por operación? El riesgo de ruina de Van Tharp con los resultados de la
+ * estrategia en R: qué tan probable es una caída grande según el % del portafolio en juego.
+ */
+function RuinPanel({ name, ruin }: { name: string; ruin: RuinResult[] }) {
+  const odds = (row: RuinResult | undefined, drawdown: number) => row?.drawdownOdds.find((o) => o.drawdownPct === drawdown)?.probabilityPct;
+  const one = ruin.find((r) => r.riskPct === 1);
+  const five = ruin.find((r) => r.riskPct === 5);
+  const half = (value: number | undefined) => (value === undefined ? "—" : value === 0 ? "0%" : value < 1 ? "menos de 1%" : `${formatNumber(value, 0)}%`);
+  return (
+    <Panel className="space-y-4 p-5">
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold text-ink">¿Cuánto arriesgar por operación?</h2>
+        <p className="text-sm text-ink-2">
+          Con los resultados reales de {name}, 2.000 simulaciones de las próximas 100 operaciones arriesgando un % fijo del portafolio en
+          cada una (lo que pierdes si toca el stop). Se sortean tramos de 10 operaciones seguidas, para que las rachas malas sigan juntas: es
+          el riesgo de ruina de Van Tharp.
+        </p>
+      </div>
+      <div className="relative overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-ink-3">
+            <tr className="border-b border-rule">
+              <th scope="col" className="py-2 pr-3 font-normal">
+                Por operación
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-normal">
+                Caer 30%
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-normal">
+                Caer 50%
+              </th>
+              <th scope="col" className="py-2 pl-3 text-right font-normal">
+                Resultado típico
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {ruin.map((row) => (
+              <tr key={row.riskPct} className={cn("border-b border-rule last:border-b-0", row.riskPct === 1 && "bg-gold/8")}>
+                <th scope="row" className="py-2 pr-3 text-left font-medium text-ink tabular-nums">
+                  {formatNumber(row.riskPct, 1)}%{row.riskPct === 1 && <span className="ml-1.5 text-xs font-normal whitespace-nowrap text-gold">regla del 1%</span>}
+                </th>
+                <OddsCell value={odds(row, 30)} />
+                <OddsCell value={odds(row, 50)} />
+                <td className={cn("py-2 pl-3 text-right tabular-nums", row.medianReturnPct >= 0 ? "text-bull" : "text-bear")}>
+                  {formatSignedPct(row.medianReturnPct, 0)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {one && five && (
+        <p className="rounded-lg border-l-2 border-gold bg-inset px-4 py-3 text-sm text-ink-2">
+          Con la regla del 1%, la probabilidad de que el portafolio caiga a la mitad en las próximas 100 operaciones es{" "}
+          {half(odds(one, 50))}; arriesgando 5% por operación, {half(odds(five, 50))}.{" "}
+          {five.medianReturnPct > one.medianReturnPct
+            ? "Arriesgar más gana más en el caso típico, pero también hace mucho más probable una caída de la que cuesta volver."
+            : "Como esta estrategia pierde en el caso típico, arriesgar más sólo agranda la pérdida."}
+        </p>
+      )}
+    </Panel>
+  );
+}
+
+const SENTIMENT_LABEL: Record<SentimentBucket, string> = {
+  miedo_extremo: "Miedo extremo",
+  miedo: "Miedo",
+  neutral: "Neutral",
+  codicia: "Codicia",
+  codicia_extrema: "Codicia extrema",
+};
+
+/** Con menos operaciones que esto en un tramo, su promedio dice poco. */
+const MIN_SENTIMENT_TRADES = 15;
+
+/** Un promedio por operación con cuántas fueron (en gris si son pocas). */
+function SentimentCell({ row }: { row: SentimentRow | undefined }) {
+  if (!row || row.trades === 0 || row.avgPct === null) return <td className="py-2 text-right text-ink-4">—</td>;
+  const few = row.trades < MIN_SENTIMENT_TRADES;
+  const tone = few ? "text-ink-3" : row.avgPct > 0 ? "text-bull" : row.avgPct < 0 ? "text-bear" : "text-ink-2";
+  return (
+    <td className={cn("py-2 text-right tabular-nums", tone)}>
+      {formatSignedPct(row.avgPct, 1)} <span className="text-xs text-ink-3">({row.trades})</span>
+    </td>
+  );
+}
+
+/**
+ * ¿Y según el miedo del mercado? El resultado según el Fear & Greed del día de cada señal. La idea
+ * clásica es "comprar con miedo": esto muestra si a la estrategia le sirve.
+ */
+function SentimentPanel({ name, rows }: { name: string; rows: SentimentRow[] }) {
+  const find = (bucket: SentimentBucket, direction: "long" | "short") => rows.find((r) => r.bucket === bucket && r.direction === direction);
+  return (
+    <Panel className="space-y-4 p-5">
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold text-ink">¿Y según el miedo del mercado?</h2>
+        <p className="text-sm text-ink-2">
+          El resultado de {name} según el índice Fear &amp; Greed del día de cada señal (de 0, miedo extremo, a 100, codicia extrema). La
+          idea clásica es comprar con miedo: esto muestra si a esta estrategia le sirve. En gris, los tramos con menos de{" "}
+          {MIN_SENTIMENT_TRADES} operaciones: su promedio dice poco.
+        </p>
+      </div>
+      <div className="relative overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-ink-3">
+            <tr className="border-b border-rule">
+              <th scope="col" className="py-2 pr-3 font-normal">
+                El día de la señal
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-normal">
+                Longs
+              </th>
+              <th scope="col" className="py-2 pl-3 text-right font-normal">
+                Shorts
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {SENTIMENT_BUCKETS.map((bucket) => (
+              <tr key={bucket} className="border-b border-rule last:border-b-0">
+                <th scope="row" className="py-2 pr-3 text-left font-normal text-ink-2">
+                  {SENTIMENT_LABEL[bucket]}
+                </th>
+                <SentimentCell row={find(bucket, "long")} />
+                <SentimentCell row={find(bucket, "short")} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-ink-3">Promedio por operación, sin apalancamiento (entre paréntesis, cuántas operaciones). Fuente: alternative.me.</p>
     </Panel>
   );
 }
@@ -288,12 +492,30 @@ function LuckPanel({
           </dd>
         </div>
         <div className="space-y-0.5">
-          <dt className="text-xs text-ink-3">Le gana al azar</dt>
+          <dt className="text-xs text-ink-3">Le gana en los sorteos</dt>
           <dd className="text-sm font-semibold text-ink tabular-nums">
-            {formatNumber(significance.beatsRuns, 0)} de {formatNumber(significance.runs, 0)} sorteos
+            {formatNumber(significance.beatsRuns, 0)} de {formatNumber(significance.runs, 0)}
           </dd>
         </div>
+        {significance.confidencePct !== undefined && (
+          <div className="space-y-0.5">
+            <dt className="text-xs text-ink-3">Certeza, contando juntas las de una misma semana</dt>
+            <dd className="text-sm font-semibold text-ink tabular-nums">
+              {formatNumber(Math.round(significance.confidencePct), 0)} de 100
+              {significance.periods !== undefined && (
+                <span className="ml-1 text-xs font-normal text-ink-3">({formatNumber(significance.periods, 0)} semanas distintas)</span>
+              )}
+            </dd>
+          </div>
+        )}
       </dl>
+      {significance.confidencePct !== undefined && (
+        <p className="text-xs text-ink-3">
+          Los sorteos tratan cada operación como una prueba aparte, pero las señales de varias monedas llegan juntas: cuando el mercado se mueve, se
+          mueve todo junto. Contando juntas las operaciones que entran en una misma semana, la certeza es menor, y es la que decide si la
+          estrategia da ideas (al menos 80 de 100).
+        </p>
+      )}
       <VerdictNote verdict={significanceVerdict(significance)} />
       {outliers && (
         <div className="space-y-3 border-t border-rule pt-4">
@@ -643,6 +865,10 @@ export default async function StrategyPage({ params, searchParams }: PageProps<"
           {summary?.significance && (
             <LuckPanel significance={summary.significance} shuffle={summary.shuffle} outliers={summary.outliers} trades={summary.stats.trades} />
           )}
+
+          {summary?.ruin && summary.ruin.length > 0 && <RuinPanel name={info.name} ruin={summary.ruin} />}
+
+          {summary?.bySentiment && summary.bySentiment.length > 0 && <SentimentPanel name={info.name} rows={summary.bySentiment} />}
 
           {summary?.shrinkingTarget && (
             <VariantPanel

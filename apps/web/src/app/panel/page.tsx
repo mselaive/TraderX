@@ -3,7 +3,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Panel, buttonStyles, cn } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
-import { getAccount, getDecisions, getMarketOverview } from "@/lib/data";
+import { getEconomicCalendar } from "@/lib/calendar";
+import { getAccount, getDecisions, getMarketOverview, getRequestTime } from "@/lib/data";
 import { formatDateTime, formatSignedPct, formatSignedUsd } from "@/lib/format";
 import { getTradeNotes } from "@/lib/journal";
 import { getDailyResults, getMyPortfolioIds, getPortfolioOverview, syncPortfoliosSafely } from "@/lib/portfolio";
@@ -30,7 +31,7 @@ export default async function BriefingPage() {
 
   // Antes de mostrar el balance se revisan las posiciones: stop, objetivo y liquidación.
   await syncPortfoliosSafely(await getMyPortfolioIds(user.id));
-  const [market, portfolio] = await Promise.all([getMarketOverview(), getPortfolioOverview(user.id)]);
+  const [market, portfolio, calendar] = await Promise.all([getMarketOverview(), getPortfolioOverview(user.id), getEconomicCalendar()]);
   const [decisions, daily, notes] = await Promise.all([
     market ? getDecisions(market.snapshotId) : null,
     portfolio ? getDailyResults(portfolio.personal, prefs.timezone) : [],
@@ -75,7 +76,14 @@ export default async function BriefingPage() {
         <>
           <SummarySection market={market} />
           <NewsSection headlines={market.headlines} coins={new Map(market.universe.map((c) => [c.baseAsset, c]))} />
-          <MarketSection universe={market.universe} assets={market.assets} traditional={market.traditional} timeZone={prefs.timezone} />
+          <MarketSection
+            universe={market.universe}
+            assets={market.assets}
+            traditional={market.traditional}
+            calendar={calendar}
+            now={getRequestTime()}
+            timeZone={prefs.timezone}
+          />
         </>
       ) : (
         <Panel className="flex flex-col items-start gap-4 p-6">

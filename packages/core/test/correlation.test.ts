@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignedReturns, correlatedPositions, correlation } from "../src";
+import { alignedReturns, betaTo, correlatedPositions, correlation } from "../src";
 
 const DAY = 86_400_000;
 
@@ -44,6 +44,17 @@ describe("correlación entre posiciones", () => {
     expect(x).toHaveLength(60);
     expect(y).toHaveLength(60);
     expect(correlation(x, y)!).toBeGreaterThan(0.9);
+  });
+
+  it("la beta dice cuánto se mueve una moneda cuando BTC se mueve 1 %", () => {
+    // La que sigue al mercado se mueve 1,3 veces (más un poco de ruido propio).
+    const result = betaTo(closes(market), closes(follower))!;
+    expect(result.beta).toBeGreaterThan(1.2);
+    expect(result.beta).toBeLessThan(1.4);
+    expect(result.correlation).toBeGreaterThan(0.9);
+    // Contra sí mismo, exactamente 1.
+    expect(betaTo(closes(market), closes(market))!.beta).toBeCloseTo(1, 10);
+    expect(betaTo(closes(market.slice(0, 5)), closes(follower.slice(0, 5)))).toBeNull();
   });
 
   it("dos longs que se mueven juntos suman riesgo; un long y un short así se cubren", () => {

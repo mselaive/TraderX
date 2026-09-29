@@ -91,7 +91,7 @@ const FAQ = [
   },
   {
     q: "¿De dónde salen las ideas?",
-    a: "De dos fuentes. Las técnicas, de cinco estrategias con reglas fijas probadas con 4 años de velas de Binance (sólo se usan las que ganaron en esa prueba, le ganan a entrar al azar y no dependen de una sola moneda). Las de noticias, del análisis diario de las monedas más interesantes. El riesgo siempre lo calcula el sistema con reglas fijas, no la IA.",
+    a: "De dos fuentes. Las técnicas, de seis estrategias con reglas fijas probadas con 4 años de velas de Binance (sólo se usan las que ganaron en esa prueba, le ganan a entrar al azar y no dependen de una sola moneda). Las de noticias, del análisis diario de las monedas más interesantes. El riesgo siempre lo calcula el sistema con reglas fijas, no la IA.",
   },
   {
     q: "¿Qué es la prueba con el pasado?",

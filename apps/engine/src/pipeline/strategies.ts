@@ -11,6 +11,10 @@ import {
   compoundedCurve,
   entryAcceptance,
   randomEntryBacktest,
+  recentPatterns,
+  resultsBySentiment,
+  riskOfRuin,
+  RUIN_RISK_LEVELS,
   shuffleTrades,
   summarizeSignificance,
   describeSignal,
@@ -21,6 +25,7 @@ import {
   scaledExits,
   simulatePortfolioRange,
   strategyExitPlan,
+  studyPatterns,
   strategyLevels,
   withMarket,
   yearlyBreakdown,
@@ -33,11 +38,15 @@ import {
   type IdeaDraft,
   type OpenBacktestTrade,
   type OutcomeStats,
+  type PatternHorizonStat,
+  type PatternReport,
+  type PatternStudy,
   type StrategyId,
   type YearResult,
   type CoinRun,
   type EvidenceStats,
   type PairVerdict,
+  type RuinResult,
   type SensitivityCell,
   type StrategyIdeaMeta,
   type StrategyReport,
@@ -95,8 +104,12 @@ function signalScore(summary: StrategySummary, run: CoinRun): number {
   return level[summary.evidence] * 100 + level[run.evidence] * 10 + (summary.stats.avg ?? 0);
 }
 
-/** Prueba las cinco estrategias en todas las monedas y revisa las señales de hoy. */
-export function buildStrategyReport(inputs: readonly StrategyInput[], now = Date.now()): StrategyReport {
+/**
+ * Prueba las estrategias en todas las monedas y revisa las señales de hoy. Con el historial del
+ * Fear & Greed, mide también cómo le va a cada una según el sentimiento del día de la señal. Mide
+ * además los patrones de velas y banderas contra el azar.
+ */
+export function buildStrategyReport(inputs: readonly StrategyInput[], now = Date.now(), fearGreed?: ReadonlyMap<number, number>): StrategyReport {
   const runs: CoinRun[] = [];
   // La misma prueba con el objetivo que se acerca con el tiempo: sólo para comparar, no se guarda por moneda.
   const shrinking: VariantRun[] = [];
@@ -264,6 +277,16 @@ export function buildStrategyReport(inputs: readonly StrategyInput[], now = Date
       significance: significanceSummary(id, allTrades.get(id) ?? [], randomRuns),
       shuffle: shuffleSummary(allTrades.get(id) ?? []),
       outliers: outlierSummary(allTrades.get(id) ?? []),
+      ruin: ruinSummary(allTrades.get(id) ?? []),
+      ...(fearGreed && fearGreed.size > 0
+        ? {
+            bySentiment: resultsBySentiment(allTrades.get(id) ?? [], fearGreed).map((row) => ({
+              ...row,
+              avgPct: row.avgPct === null ? null : round(row.avgPct, 3),
+              winRatePct: row.winRatePct === null ? null : round(row.winRatePct, 1),
+            })),
+          }
+        : {}),
       sensitivity: sensitivityGrid(id).map(([stopFactor, targetFactor]): SensitivityCell => {
         const stats = backtestStats(sensitivity.get(cellKey(id, stopFactor, targetFactor)) ?? []);
         return {
@@ -290,6 +313,44 @@ export function buildStrategyReport(inputs: readonly StrategyInput[], now = Date
     runs,
     signals,
     filtered,
+    patterns: patternReport(inputs, filtered),
+  };
+}
+
+/**
+ * Los patrones de velas y banderas: si le ganan al azar en todas las monedas (también las nuevas:
+ * los patrones no necesitan tanta historia) y los de los últimos días en las monedas que sirven.
+ */
+function patternReport(inputs: readonly StrategyInput[], filtered: readonly PairVerdict[]): PatternReport {
+  const study = studyPatterns(inputs.map((input) => ({ candles: input.candles })));
+  // Las mismas monedas que hoy sirven para las estrategias (también fuera las nuevas, con poca historia).
+  const excluded = new Set(filtered.filter((v) => v.reasons.length > 0).map((v) => v.symbol));
+  const recent = inputs
+    .filter((input) => !excluded.has(input.symbol))
+    .flatMap((input) => recentPatterns(input.symbol, input.baseAsset, input.candles))
+    .map((p) => ({ ...p, sincePct: round(p.sincePct, 3) }));
+  return { study: roundStudy(study), recent };
+}
+
+/** Los números de la prueba de patrones con menos decimales (se guarda en la base). */
+function roundStudy(study: PatternStudy): PatternStudy {
+  const r = (value: number | null, digits: number) => (value === null ? null : round(value, digits));
+  const stat = <T extends PatternHorizonStat>(h: T): T => ({
+    ...h,
+    hitRatePct: round(h.hitRatePct, 1),
+    avgPct: round(h.avgPct, 3),
+    baseHitRatePct: r(h.baseHitRatePct, 1),
+    baseAvgPct: r(h.baseAvgPct, 3),
+    beatsRandomPct: r(h.beatsRandomPct, 1),
+  });
+  return {
+    ...study,
+    stats: study.stats.map((s) => ({
+      ...s,
+      horizons: s.horizons.map(stat),
+      halves: s.halves.map(stat),
+      ...(s.byDirection ? { byDirection: s.byDirection.map(stat) } : {}),
+    })),
   };
 }
 
@@ -438,13 +499,14 @@ function significanceSummary(
     const total = randomRuns.get(`${id}|${run}`);
     return total && total.trades > 0 ? { avgPct: total.sum / total.trades, trades: total.trades } : { avgPct: Number.NaN, trades: 0 };
   });
-  const result = summarizeSignificance(strategyAvg, runs);
+  const result = summarizeSignificance(strategyAvg, runs, trades);
   if (!result) return undefined;
   return {
     ...result,
     strategyAvgPct: round(result.strategyAvgPct, 3),
     randomAvgPct: { p5: round(result.randomAvgPct.p5, 3), p50: round(result.randomAvgPct.p50, 3), p95: round(result.randomAvgPct.p95, 3) },
     randomTrades: Math.round(result.randomTrades),
+    ...(result.confidencePct === undefined ? {} : { confidencePct: round(result.confidencePct, 1) }),
   };
 }
 
@@ -459,13 +521,36 @@ function shuffleSummary(trades: readonly BacktestTrade[]): StrategySummary["shuf
   };
 }
 
-/** Las combinaciones de la prueba de sensibilidad (con objetivo en la media, sólo cambia el stop). */
+/** Las combinaciones de la prueba de sensibilidad (con el objetivo en la media, sólo cambia el stop). */
 function sensitivityGrid(id: StrategyId): Array<[number, number]> {
-  const targets = STRATEGIES[id].exits.target.kind === "atr" ? SENSITIVITY_FACTORS : ([1] as const);
+  const targets = STRATEGIES[id].exits.target.kind === "media" ? ([1] as const) : SENSITIVITY_FACTORS;
   return SENSITIVITY_FACTORS.flatMap((stopFactor) => targets.map((targetFactor): [number, number] => [stopFactor, targetFactor]));
 }
 
-/** Resumen de una variante de la estrategia en todas las monedas (con todas sus operaciones). */
+/**
+ * ¿Cuánto arriesgar por operación? El riesgo de ruina con sus operaciones en el orden en que cerraron
+ * (sumando monedas), para sortear tramos reales de operaciones seguidas.
+ */
+function ruinSummary(trades: readonly BacktestTrade[]): RuinResult[] | undefined {
+  const results = [...trades]
+    .sort((a, b) => a.exitTime - b.exitTime)
+    .map((t) => t.rMultiple)
+    .filter(Number.isFinite);
+  const rows = RUIN_RISK_LEVELS.flatMap((risk) => {
+    const row = riskOfRuin(results, risk);
+    return row
+      ? [
+          {
+            riskPct: row.riskPct,
+            drawdownOdds: row.drawdownOdds.map((o) => ({ drawdownPct: o.drawdownPct, probabilityPct: round(o.probabilityPct, 1) })),
+            medianReturnPct: round(row.medianReturnPct, 1),
+          },
+        ]
+      : [];
+  });
+  return rows.length > 0 ? rows : undefined;
+}
+
 /** La prueba de una variante en una moneda (para sumarla después). */
 interface VariantRun {
   strategy: StrategyId;
@@ -474,6 +559,7 @@ interface VariantRun {
   trades: BacktestTrade[];
 }
 
+/** Resumen de una variante de la estrategia en todas las monedas (con todas sus operaciones). */
 function variantSummary(perCoin: readonly VariantRun[], now: number): StrategyVariant {
   const trades = perCoin.flatMap((v) => v.trades);
   const stats = combineStats(
@@ -530,8 +616,12 @@ function combineYears(perCoin: ReadonlyArray<readonly YearResult[]>): YearResult
     }));
 }
 
-/** Decide qué señales de hoy se vuelven ideas, y por qué no las demás. */
-/** Una estrategia tiene que ganarle a entrar al azar en al menos esta parte de los sorteos para dar ideas. */
+/**
+ * Una estrategia tiene que ganarle a entrar al azar con al menos esta certeza para dar ideas (de 100,
+ * contando juntas las operaciones de una misma semana).
+ */
+export const MIN_CONFIDENCE = 80;
+/** Lo mismo con los sorteos, para las pruebas guardadas antes de medir la certeza agrupada. */
 export const MIN_BEATS_RANDOM = 0.8;
 
 /**
@@ -542,7 +632,13 @@ export const MIN_BEATS_RANDOM = 0.8;
 export function randomEntryRejection(summary: Pick<StrategySummary, "strategy" | "significance" | "outliers" | "stats">): string | null {
   const name = STRATEGIES[summary.strategy].name;
   const test = summary.significance;
-  if (test && test.runs > 0 && test.beatsRuns < test.runs * MIN_BEATS_RANDOM) {
+  if (test?.confidencePct !== undefined) {
+    // Redondeada como se muestra ("80 de 100"), para que el número y la decisión no se contradigan.
+    const confidence = Math.round(test.confidencePct);
+    if (confidence < MIN_CONFIDENCE) {
+      return `En la prueba, ${name} no le gana con claridad a entrar al azar con las mismas salidas: contando juntas las operaciones de una misma semana, le gana en ${confidence} de cada 100 casos.`;
+    }
+  } else if (test && test.runs > 0 && test.beatsRuns < test.runs * MIN_BEATS_RANDOM) {
     return `En la prueba, ${name} no le gana con claridad a entrar al azar con las mismas salidas (le gana en ${test.beatsRuns} de ${test.runs} sorteos).`;
   }
   const outliers = summary.outliers;

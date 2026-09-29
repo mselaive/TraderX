@@ -15,7 +15,12 @@ export function SensitivityGrid({ cells, exits, className }: { cells: readonly S
   const stopFactors = [...new Set(cells.map((c) => c.stopFactor))].sort((a, b) => a - b);
   const targetFactors = [...new Set(cells.map((c) => c.targetFactor))].sort((a, b) => a - b);
   const cellAt = (stop: number, target: number) => cells.find((c) => c.stopFactor === stop && c.targetFactor === target);
-  const targetLabel = (factor: number) => (exits.target.kind === "atr" ? `Objetivo ${multiple(exits.target.atr * factor)}` : "Objetivo en la media");
+  const targetLabel = (factor: number) =>
+    exits.target.kind === "atr"
+      ? `Objetivo ${multiple(exits.target.atr * factor)}`
+      : exits.target.kind === "mastil"
+        ? `Objetivo ${formatNumber(exits.target.factor * factor, 2)} mástil`
+        : "Objetivo en la media";
 
   return (
     <div className={cn("space-y-3", className)}>

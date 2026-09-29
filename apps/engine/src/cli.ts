@@ -3,10 +3,15 @@ import path from "node:path";
 import {
   ANALYSIS_MODES,
   DEFAULT_PROTECTIONS,
+  PATTERN_VERDICT_LABEL,
+  RECENT_PATTERN_DAYS,
+  RUIN_RISK_LEVELS,
+  SENTIMENT_BUCKETS,
   STRATEGIES,
   assessRisk,
   fmt,
   isStrategyId,
+  patternName,
   type AnalysisMode,
   type EvidenceLevel,
   type RiskLevel,
@@ -39,6 +44,7 @@ import {
 } from "./telegram/commands";
 import { buildAlerts } from "./telegram/alerts";
 import { runTelegramBot } from "./telegram/bot";
+import { buildPatterns } from "./telegram/patterns";
 
 const log = (message: string) => console.log(`· ${message}`);
 
@@ -246,6 +252,45 @@ async function strategiesCommand(args: readonly string[]): Promise<void> {
   variantTable("Tomando la mitad al ganar lo que arriesga (1R) y el resto con el stop en la entrada (salidas por etapas)", (s) => s.partialTakeProfit);
   variantTable("Sólo a favor de BTC (longs con BTC sobre su media de 200 días, shorts bajo ella; como los informative pairs de freqtrade)", (s) => s.btcFilter);
 
+  for (const direction of ["long", "short"] as const) {
+    console.log(`\nSegún el sentimiento del día de la señal (Fear & Greed): ${direction === "long" ? "longs" : "shorts"}, promedio por operación (operaciones)`);
+    console.log(
+      table(
+        ["Estrategia", "Miedo extremo", "Miedo", "Neutral", "Codicia", "Codicia extrema"],
+        report.summaries.flatMap((s) =>
+          s.bySentiment
+            ? [
+                [
+                  STRATEGIES[s.strategy].name,
+                  ...SENTIMENT_BUCKETS.map((bucket) => {
+                    const row = s.bySentiment!.find((r) => r.bucket === bucket && r.direction === direction);
+                    return row && row.trades > 0 ? `${fmtPct(row.avgPct)} (${row.trades})` : "—";
+                  }),
+                ],
+              ]
+            : [],
+        ),
+      ),
+    );
+  }
+
+  console.log("\n¿Cuánto arriesgar por operación? Probabilidad de caer 30 % / 50 % en las próximas 100 operaciones (riesgo de ruina de Van Tharp, tramos de 10 seguidas)");
+  console.log(
+    table(
+      ["Estrategia", ...RUIN_RISK_LEVELS.map((risk) => `${fmtNum(risk, 1)} % por op.`)],
+      report.summaries.flatMap((s) =>
+        s.ruin
+          ? [
+              [
+                STRATEGIES[s.strategy].name,
+                ...s.ruin.map((row) => row.drawdownOdds.map((o) => `${fmtNum(o.probabilityPct, 0)} %`).join(" / ")),
+              ],
+            ]
+          : [],
+      ),
+    ),
+  );
+
   console.log("\nSi la hubieras seguido con 10.000 US$ (hasta 5 operaciones a la vez, reinvirtiendo, sin apalancamiento)");
   console.log(
     table(
@@ -297,10 +342,12 @@ async function strategiesCommand(args: readonly string[]): Promise<void> {
     ),
   );
 
-  console.log("\n¿Suerte o señal? La misma estrategia con sus salidas, entrando en días al azar (como la Rule Significance Testing de Jesse)");
+  console.log(
+    "\n¿Suerte o señal? La misma estrategia con sus salidas, entrando en días al azar (como la Rule Significance Testing de Jesse). La certeza cuenta juntas las operaciones de una misma semana, y es la que decide si da ideas",
+  );
   console.log(
     table(
-      ["Estrategia", "Por operación", "Al azar (medio)", "Al azar (90 de 100)", "Le gana al azar", "Sin su mejor moneda", "Peor racha", "Racha 95/100", "Caída real", "Caída 95/100"],
+      ["Estrategia", "Por operación", "Al azar (medio)", "Al azar (90 de 100)", "Sorteos", "Certeza (semanas)", "Sin su mejor moneda", "Peor racha", "Racha 95/100", "Caída real", "Caída 95/100"],
       report.summaries.flatMap((s) => {
         const g = s.significance;
         const m = s.shuffle;
@@ -313,6 +360,7 @@ async function strategiesCommand(args: readonly string[]): Promise<void> {
             fmtPct(g.randomAvgPct.p50),
             `${fmtPct(g.randomAvgPct.p5)} a ${fmtPct(g.randomAvgPct.p95)}`,
             `${g.beatsRuns} de ${g.runs}`,
+            g.confidencePct === undefined ? "n/d" : `${fmtNum(g.confidencePct, 0)} de 100 (${g.periods ?? "?"})`,
             o ? `${o.bestCoin} (${o.bestCoinTrades}): ${o.withoutBestCoinAvgPct === null ? "n/d" : fmtPct(o.withoutBestCoinAvgPct)}` : "n/d",
             m ? String(m.lossStreak.actual) : "n/d",
             m ? String(m.lossStreak.p95) : "n/d",
@@ -384,9 +432,66 @@ async function strategiesCommand(args: readonly string[]): Promise<void> {
     }
   }
 
+  printPatterns(report);
   printSignals(report);
   printWarnings(warnings);
   console.log(`\nReporte completo: ${await saveReport("estrategias", report)}`);
+}
+
+/** Los patrones de velas y banderas: si le ganan al azar y cuáles aparecieron en los últimos días. */
+function printPatterns(report: StrategyReport): void {
+  const patterns = report.patterns;
+  if (!patterns) return;
+  const { study, recent } = patterns;
+  const beats = (x: number | null) => (x === null ? "n/d" : `${fmtNum(x, 0)} de 100`);
+  console.log(
+    `\nPatrones de velas y banderas: ¿le ganan al azar? (${study.coins} monedas, ${study.days} días; a ${study.mainHorizon} días, contra días al azar de la misma moneda)`,
+  );
+  console.log(
+    table(
+      ["Patrón", "Veces", "Acierto (azar)", "Promedio (azar)", "Le gana al azar", "1.ª mitad", "2.ª mitad", "Veredicto"],
+      study.stats.map((s) => {
+        const main = s.horizons.find((h) => h.days === study.mainHorizon)!;
+        return [
+          patternName(s.id),
+          String(s.occurrences),
+          `${fmtNum(main.hitRatePct, 0)}% (${main.baseHitRatePct === null ? "n/d" : `${fmtNum(main.baseHitRatePct, 0)}%`})`,
+          `${fmtPct(main.avgPct)} (${fmtPct(main.baseAvgPct)})`,
+          beats(main.beatsRandomPct),
+          beats(s.halves[0]?.beatsRandomPct ?? null),
+          beats(s.halves[1]?.beatsRandomPct ?? null),
+          PATTERN_VERDICT_LABEL[s.verdict],
+        ];
+      }),
+    ),
+  );
+  for (const s of study.stats) {
+    if (!s.byDirection) continue;
+    const parts = s.byDirection.map(
+      (d) =>
+        `${d.direction === "long" ? "alcistas" : "bajistas"} ${d.occurrences} veces, ${fmtPct(d.avgPct)} (al azar ${fmtPct(d.baseAvgPct)}), le gana en ${beats(d.beatsRandomPct)}`,
+    );
+    console.log(`  ${patternName(s.id)} por dirección: ${parts.join(" · ")}`);
+  }
+  if (recent.length === 0) {
+    console.log(`\nNo hubo patrones en los últimos ${RECENT_PATTERN_DAYS} días.`);
+    return;
+  }
+  const verdictOf = new Map(study.stats.map((s) => [s.id, s.verdict]));
+  console.log(`\nPatrones de los últimos ${RECENT_PATTERN_DAYS} días (en las monedas que sirven)`);
+  console.log(
+    table(
+      ["Moneda", "Patrón", "Anticipa", "Vela", "Desde entonces", "El patrón"],
+      recent.map((r) => [
+        r.baseAsset,
+        patternName(r.id),
+        r.direction === "long" ? "subida" : "bajada",
+        new Date(r.time).toISOString().slice(0, 10),
+        r.age === 0 ? "—" : fmtPct(r.sincePct),
+        PATTERN_VERDICT_LABEL[verdictOf.get(r.id) ?? "pocos"],
+      ]),
+    ),
+  );
 }
 
 function parseModes(args: readonly string[]): AnalysisMode[] | undefined {
@@ -593,7 +698,7 @@ async function telegramCommand(args: readonly string[]): Promise<void> {
     }
   }
   // Lo que responderían los comandos, para revisarlos sin mandar nada.
-  const [result, week, leagues, stats, locks, ideaScores, orders, close, strategies, alerts] = await Promise.all([
+  const [result, week, leagues, stats, locks, ideaScores, orders, close, strategies, alerts, patterns] = await Promise.all([
     buildResult(db, profile),
     buildWeek(db, profile),
     buildLeagues(db, profile, config.siteUrl),
@@ -604,6 +709,7 @@ async function telegramCommand(args: readonly string[]): Promise<void> {
     buildClosePrompt(db, profile),
     buildStrategies(db),
     buildAlerts(db, profile),
+    buildPatterns(db, config.siteUrl),
   ]);
   await writeFile(path.join(dir, "comando-resultado.txt"), result.map((m) => m.html ?? "").join("\n\n"), "utf8");
   await writeFile(path.join(dir, "comando-semana.txt"), week.map((m) => m.html ?? "").join("\n\n"), "utf8");
@@ -615,7 +721,8 @@ async function telegramCommand(args: readonly string[]): Promise<void> {
   await writeFile(path.join(dir, "comando-cerrar.txt"), `${close.html}\n\n${JSON.stringify(close.keyboard ?? null, null, 2)}`, "utf8");
   await writeFile(path.join(dir, "comando-estrategias.txt"), strategies.map((m) => m.html ?? "").join("\n\n"), "utf8");
   await writeFile(path.join(dir, "comando-alertas.txt"), `${alerts.html}\n\n${JSON.stringify(alerts.keyboard ?? null, null, 2)}`, "utf8");
-  console.log(`Vista previa: ${messages.length} mensajes del briefing y 10 comandos en ${path.relative(ROOT_DIR, dir)}`);
+  await writeFile(path.join(dir, "comando-patrones.txt"), patterns.map((m) => m.html ?? "").join("\n\n"), "utf8");
+  console.log(`Vista previa: ${messages.length} mensajes del briefing y 11 comandos en ${path.relative(ROOT_DIR, dir)}`);
 }
 
 function printHelp(): void {

@@ -6,6 +6,7 @@ import {
   advanceStop,
   checkExit,
   closePosition,
+  fundingCost,
   fundingPayment,
   openPosition,
   portfolioEquity,
@@ -157,5 +158,15 @@ describe("objetivo que se acerca con el tiempo", () => {
   it("nunca aleja el objetivo, aunque el inicial esté más cerca que las comisiones", () => {
     expect(targetAt("long", 100, 100.05, steps, 600)).toBe(100.05);
     expect(targetAt("short", 100, 99.95, steps, 600)).toBe(99.95);
+  });
+});
+
+describe("costo del funding", () => {
+  it("con la tasa positiva pagan los longs y cobran los shorts, sobre el tamaño de la posición", () => {
+    // 1.000 US$ de posición, 0,01 % cada 8 horas (3 veces al día), 10 días: 30 cobros = 3 US$.
+    expect(fundingCost("long", 1000, { avgRate: 0.0001, intervalHours: 8 }, 10)).toBeCloseTo(3, 10);
+    expect(fundingCost("short", 1000, { avgRate: 0.0001, intervalHours: 8 }, 10)).toBeCloseTo(-3, 10);
+    // Con la tasa negativa, al revés; y con cobros cada 4 horas, el doble de veces.
+    expect(fundingCost("long", 1000, { avgRate: -0.0001, intervalHours: 4 }, 10)).toBeCloseTo(-6, 10);
   });
 });

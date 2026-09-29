@@ -4,6 +4,7 @@ import {
   MAKER_FEE_RATE,
   TAKER_FEE_RATE,
   buildLessons,
+  fundingCost,
   isWithinTolerance,
   riskAtStop,
   stopTriggerProblem,
@@ -11,6 +12,7 @@ import {
   type CorrelatedPosition,
   type ExitPlan,
   type ProtectionMode,
+  type RecentFunding,
   type RiskLevel,
 } from "@tradex/core";
 import Link from "next/link";
@@ -314,6 +316,8 @@ export function OperationPlanner({
   correlated,
   riskBudget,
   protectionMode,
+  agenda,
+  funding,
   timeZone,
   now,
 }: {
@@ -340,6 +344,10 @@ export function OperationPlanner({
    */
   riskBudget: { maxPct: number; byPortfolio: Record<string, { openRisk: number; equity: number }> } | null;
   protectionMode: ProtectionMode;
+  /** Los datos de EE.UU. de las próximas 24 horas, ya en palabras ("Mañana 09:30: IPC (inflación)"). */
+  agenda: string[];
+  /** El funding de la última semana de este perpetuo (null si Binance no respondió). */
+  funding: RecentFunding | null;
   timeZone: string;
   /** Hora de la petición (ms), para mostrar cuándo vencería una orden límite. */
   now: number;
@@ -413,6 +421,9 @@ export function OperationPlanner({
   // Lo más que se puede poner con el saldo disponible, contando la comisión de entrada.
   const affordable = selected ? Math.floor(selected.cash / (1 + leverage * entryFeeRate)) : 0;
   const fees = size * (entryFeeRate + TAKER_FEE_RATE);
+  // El funding de mantenerla hasta su plazo (o una semana, si no tiene), con la tasa de la última semana.
+  const fundingDays = holdOn ? maxDays : 7;
+  const fundingEstimate = funding && size > 0 ? fundingCost(idea.direction, size, funding, fundingDays) : null;
   const tooMuch = selected ? validMargin * (1 + leverage * entryFeeRate) > selected.cash : true;
   const overRisk = !isWithinTolerance(risk.level, maxRisk);
   // Riesgo abierto del portafolio elegido con esta operación: lo que se perdería si todo tocara el
@@ -460,6 +471,16 @@ export function OperationPlanner({
               .
             </p>
           </div>
+        )}
+
+        {agenda.length > 0 && (
+          <p className="flex gap-2 rounded-lg border border-risk-3/30 bg-risk-3/10 px-3 py-2.5 text-xs text-ink-2">
+            <Clock className="mt-0.5 size-4 shrink-0 text-risk-3" />
+            <span>
+              <span className="font-medium text-ink">Datos de EE.UU. en las próximas 24 horas: </span>
+              {agenda.join(" · ")}. Suelen mover al cripto en minutos: un stop ajustado puede saltar por el movimiento del momento.
+            </span>
+          </p>
         )}
 
         {(price < Number(idea.entry_low) || price > Number(idea.entry_high)) && (
@@ -820,6 +841,17 @@ export function OperationPlanner({
               }
             />
             <Row label={orderType === "limite" ? "Comisiones (límite al entrar)" : "Comisiones (abrir y cerrar)"} value={`≈ ${formatUsd(fees)}`} />
+            {fundingEstimate !== null && funding && (
+              <Row
+                label={`Funding en ${fundingDays} días (con la tasa de la última semana, cada ${funding.intervalHours} h)`}
+                value={
+                  Math.abs(fundingEstimate) < 0.005
+                    ? "≈ 0 US$"
+                    : `≈ ${formatSignedUsd(-fundingEstimate)} (${fundingEstimate > 0 ? "pagas" : "cobras"})`
+                }
+                tone={fundingEstimate > 0.005 ? "bear" : fundingEstimate < -0.005 ? "bull" : undefined}
+              />
+            )}
           </dl>
 
           {(overRisk || leverage > maxLeverage) && (

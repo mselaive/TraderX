@@ -75,6 +75,23 @@ describe("¿suerte o señal?", () => {
     expect(average).toBeLessThan(reference.length * 1.6);
   });
 
+  it("con la bandera, entra cualquier día y con objetivos del tamaño de los mástiles de la estrategia", () => {
+    const reference = backtestStrategy("TESTUSDT", candles, "bandera", { context: ctx }).trades;
+    expect(reference.length).toBeGreaterThan(3);
+    const stopAtr = STRATEGIES.bandera.exits.stopAtr;
+    const inAtr = (t: { entryPrice: number; stop: number; target: number }) => Math.abs(t.target - t.entryPrice) / (Math.abs(t.entryPrice - t.stop) / stopAtr);
+    const sizes = reference.map(inAtr);
+    // Un día sin bandera no tiene mástil: igual se puede entrar (casi todos los días).
+    const acceptance = entryAcceptance("bandera", candles, ctx);
+    expect(acceptance.long.filter(Boolean).length).toBeGreaterThan(candles.length * 0.7);
+    const trades = Array.from({ length: 10 }, (_, seed) => randomEntryBacktest("TESTUSDT", candles, "bandera", ctx, reference, seed, {}, acceptance)).flat();
+    expect(trades.length).toBeGreaterThan(reference.length * 5);
+    for (const trade of trades) {
+      const size = inAtr(trade);
+      expect(sizes.some((s) => Math.abs(s - size) < 1e-6)).toBe(true);
+    }
+  });
+
   it("sin operaciones de la estrategia no hay con qué comparar", () => {
     expect(randomEntryBacktest("TESTUSDT", candles, "cruce-medias", ctx, [], 1)).toEqual([]);
   });
@@ -88,6 +105,27 @@ describe("¿suerte o señal?", () => {
     expect(summarizeSignificance(0.5, [])).toBeNull();
     // Un sorteo sin operaciones no cuenta.
     expect(summarizeSignificance(0.5, [{ avgPct: Number.NaN, trades: 0 }])).toBeNull();
+    // Sin las operaciones de la estrategia no se mide la certeza agrupada.
+    expect(result.confidencePct).toBeUndefined();
+  });
+
+  it("con las operaciones, la certeza cuenta juntas las que entran la misma semana", () => {
+    const runs = Array.from({ length: 40 }, () => ({ avgPct: 0, trades: 40 }));
+    const WEEK = 7 * DAY;
+    // Cuatro semanas, diez operaciones cada una que ganan o pierden lo mismo (como diez monedas que se mueven juntas).
+    const weekly = [3, 2, -1, 4];
+    const bunched = weekly.flatMap((r, w) => Array.from({ length: 10 }, (_, k) => ({ entryTime: w * WEEK + k * 1000, returnPct: r })));
+    const clustered = summarizeSignificance(2, runs, bunched)!;
+    expect(clustered.periods).toBe(4);
+    // Las mismas ganancias repartidas en 40 semanas distintas: ahora sí son 40 pruebas.
+    const spread = weekly.flatMap((r, w) => Array.from({ length: 10 }, (_, k) => ({ entryTime: (w * 10 + k) * WEEK, returnPct: r })));
+    const independent = summarizeSignificance(2, runs, spread)!;
+    expect(independent.periods).toBe(40);
+    expect(clustered.confidencePct!).toBeLessThan(independent.confidencePct! - 5);
+    expect(independent.confidencePct!).toBeGreaterThan(99);
+    // Los sorteos no ven la diferencia: en los dos casos la estrategia le gana a los 40.
+    expect(clustered.beatsRuns).toBe(40);
+    expect(independent.beatsRuns).toBe(40);
   });
 });
 

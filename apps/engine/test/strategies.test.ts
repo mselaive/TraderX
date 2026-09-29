@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STRATEGY_IDS, outcomeStats, validateIdeaGeometry, type AssetAnalysis, type Candle, type IdeaDraft } from "@tradex/core";
+import { STRATEGY_IDS, outcomeStats, recentPatterns, validateIdeaGeometry, type AssetAnalysis, type Candle, type IdeaDraft } from "@tradex/core";
 import { screenPair } from "../src/market/filters";
 import type { AssetSnapshot } from "../src/market/snapshot";
 import { hybridDrafts, technicalDrafts, withStrategySupport, type AnalyzedAsset } from "../src/pipeline/ideas";
@@ -74,12 +74,40 @@ describe("reporte de estrategias", () => {
     lastPrice: candles.at(-1)?.close ?? 100,
     verdict: { symbol, baseAsset: symbol.replace("USDT", ""), reasons },
   });
+  /** Termina con 6 días de subida y un doji: un patrón en la última vela, seguro. */
+  const withDoji = (candles: Candle[]): Candle[] => {
+    const out = [...candles];
+    for (let k = 0; k < 7; k++) {
+      const last = out.at(-1)!;
+      const open = last.close;
+      const doji = k === 6;
+      const close = doji ? open * 1.0005 : open * 1.03;
+      out.push({
+        ...last,
+        openTime: last.openTime + DAY,
+        closeTime: last.closeTime + DAY,
+        open,
+        close,
+        high: Math.max(open, close) * (doji ? 1.04 : 1.005),
+        low: Math.min(open, close) * (doji ? 0.96 : 0.995),
+      });
+    }
+    return out;
+  };
   const report = buildStrategyReport(
-    [coin("AAAUSDT", market(900, 3)), coin("BBBUSDT", market(900, 11)), coin("NEWUSDT", market(100, 5))],
+    [coin("AAAUSDT", market(900, 3)), coin("BBBUSDT", market(900, 11)), coin("NEWUSDT", withDoji(market(100, 5)))],
     NOW,
   );
 
-  it("prueba las cinco estrategias en cada moneda con historia suficiente", () => {
+  it("mide los patrones en todas las monedas, pero los recientes sólo en las que hoy sirven", () => {
+    expect(report.patterns?.study.coins).toBe(3);
+    // La moneda nueva tiene un doji en su última vela, pero la prueba la filtra por poca historia.
+    expect(recentPatterns("NEWUSDT", "NEW", withDoji(market(100, 5))).some((p) => p.id === "doji")).toBe(true);
+    expect(report.filtered.map((f) => f.symbol)).toContain("NEWUSDT");
+    expect(report.patterns?.recent.some((p) => p.symbol === "NEWUSDT")).toBe(false);
+  });
+
+  it("prueba todas las estrategias en cada moneda con historia suficiente", () => {
     expect(report.summaries.map((s) => s.strategy)).toEqual([...STRATEGY_IDS]);
     expect(report.runs).toHaveLength(2 * STRATEGY_IDS.length);
     expect(report.coins).toBe(2);
@@ -122,6 +150,15 @@ describe("reporte de estrategias", () => {
     const outliers = (without: number | null) => ({ bestCoin: "LTC", bestCoinTrades: 10, withoutBestCoinAvgPct: without, bestTradePct: 35, withoutBestTradeAvgPct: 0.1 });
     expect(randomEntryRejection({ strategy: "rebote-bandas", stats, significance: test(32), outliers: outliers(-0.08) })).toContain("viene de LTC");
     expect(randomEntryRejection({ strategy: "rebote-bandas", stats, significance: test(32), outliers: outliers(0.3) })).toBeNull();
+    // Con la certeza agrupada por semana, decide ella (no los sorteos, que tratan cada operación como independiente).
+    const withConfidence = (beatsRuns: number, confidencePct: number) => ({ ...test(beatsRuns), confidencePct, periods: 60 });
+    expect(randomEntryRejection({ strategy: "rebote-bandas", stats, significance: withConfidence(32, 66) })).toContain(
+      "contando juntas las operaciones de una misma semana, le gana en 66 de cada 100 casos",
+    );
+    expect(randomEntryRejection({ strategy: "ruptura", stats, significance: withConfidence(24, 93.5) })).toBeNull();
+    // Justo en el límite (80 de 100, redondeado como se muestra) todavía da ideas.
+    expect(randomEntryRejection({ strategy: "cruce-medias", stats, significance: withConfidence(40, 79.6) })).toBeNull();
+    expect(randomEntryRejection({ strategy: "cruce-medias", stats, significance: withConfidence(40, 79.4) })).toContain("79 de cada 100");
     for (const signal of report.signals) {
       const summary = report.summaries.find((s) => s.strategy === signal.strategy)!;
       if (randomEntryRejection(summary) && summary.evidence !== "negativa" && summary.evidence !== "insuficiente") {

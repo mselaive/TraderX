@@ -13,6 +13,8 @@ import { getMarkPrices } from "@tradex/portfolio";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { config } from "../config";
 import { getKlinesFrom, type KlineInterval } from "../market/binance";
+import { agendaLines, getEconomicCalendar } from "../market/calendar";
+import { briefingPatternLines, latestPatterns } from "./patterns";
 import { escapeHtml as h } from "./api";
 import { positionChartSvg, renderPng, type PricePoint } from "./chart";
 import { lockLine, protectionStatus, recentDays, recentLine } from "./commands";
@@ -271,6 +273,17 @@ export async function buildBriefing(db: SupabaseClient, profile: TelegramProfile
     market.push(`🚀 Suben: ${sorted.slice(0, 3).map((c) => `${h(c.baseAsset)} ${pct(c.change24hPct, 1)}`).join(" · ")}`);
     market.push(`📉 Bajan: ${sorted.slice(-3).reverse().map((c) => `${h(c.baseAsset)} ${pct(c.change24hPct, 1)}`).join(" · ")}`);
   }
+  // Los datos de EE.UU. de hoy y mañana que más mueven al cripto (si no se puede leer, sale sin eso).
+  const agenda = await getEconomicCalendar()
+    .then((events) => agendaLines(events, Date.now(), profile.timezone))
+    .catch(() => []);
+  if (agenda.length > 0) {
+    market.push("", "<b>📅 Agenda de EE.UU.</b> (suele mover al cripto en minutos)", ...agenda.map((line) => `• ${h(line)}`));
+  }
+  // Si la última vela trajo uno de los patrones que le ganan al azar: los de la prueba de esta misma
+  // foto del mercado, no los de otra (si no se puede leer, sale sin eso).
+  const patterns = briefingPatternLines(await latestPatterns(db, snapshot.id).catch(() => null));
+  if (patterns.length > 0) market.push("", ...patterns);
 
   const briefing = check(
     await db.from("briefings").select("id").eq("snapshot_id", snapshot.id).eq("mode", profile.mode).maybeSingle(),

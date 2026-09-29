@@ -33,6 +33,7 @@ async function saveStrategyReport(db: SupabaseClient, snapshotId: string, report
       summaries: report.summaries,
       signals: report.signals,
       filtered: report.filtered,
+      patterns: report.patterns ?? null,
     }),
     "la prueba de las estrategias",
   );

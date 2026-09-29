@@ -22,7 +22,7 @@ export async function createTelegramLink(): Promise<FormState> {
   return { status: "success", values: { code } };
 }
 
-/** Qué avisos quiere recibir: el briefing diario, los cierres de sus operaciones y las señales al cierre del día. */
+/** Qué avisos quiere recibir: el briefing diario, los cierres de sus operaciones, las señales al cierre del día y el resumen de la semana. */
 export async function saveTelegramSettings(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
   const supabase = await createClient();
@@ -32,6 +32,7 @@ export async function saveTelegramSettings(_prev: FormState, formData: FormData)
       telegram_briefing: formData.get("briefing") === "on",
       telegram_alerts: formData.get("alerts") === "on",
       telegram_signals: formData.get("signals") === "on",
+      telegram_weekly: formData.get("weekly") === "on",
     })
     .eq("user_id", user.id);
   if (error) return { status: "error", message: "No pudimos guardar los avisos." };

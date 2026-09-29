@@ -175,7 +175,7 @@ export default async function StrategiesPage() {
                   if (!verdict) return null;
                   return (
                     <p className="text-xs text-ink-3">
-                      Con {info.exits.target.kind === "atr" ? "el stop y el objetivo" : "el stop"} un 25% más cerca o más lejos:{" "}
+                      Con {info.exits.target.kind === "media" ? "el stop" : "el stop y el objetivo"} un 25% más cerca o más lejos:{" "}
                       <span className={cn("font-medium", verdict.tone === "bull" ? "text-bull" : verdict.tone === "bear" ? "text-bear" : "text-risk-3")}>
                         gana en {verdict.winners} de {verdict.total}
                       </span>
@@ -203,7 +203,10 @@ export default async function StrategiesPage() {
               <li>• La señal se ve al cierre del día y se entra en la apertura del siguiente.</li>
               <li>• Si en un mismo día se tocan el stop y el objetivo, se asume lo peor: el stop.</li>
               <li>• Se cobran 0,05 % de comisión al entrar y al salir, y el funding real de Binance.</li>
-              <li>• Los parámetros son los clásicos de cada estrategia: no se ajustan mirando el pasado.</li>
+              <li>
+                • Los parámetros son los clásicos de cada estrategia: no se ajustan mirando el pasado. La excepción es la bandera, que quedó sólo
+                alcista después de ver que la bajista perdía (lo explica su página).
+              </li>
               <li>• También se prueba con el stop y el objetivo un 25 % más cerca o más lejos: si sólo gana con sus números exactos, no es confiable.</li>
               <li>• Y como un portafolio de 10.000 US$ con hasta 5 operaciones a la vez, para ver cuánto habría ganado y su peor caída.</li>
               <li>
