@@ -5,14 +5,16 @@ import { config } from "../config";
 function fmtPct(value: number, decimals = 1): string {
   return `${value > 0 ? "+" : ""}${fmt(value, decimals)}%`;
 }
+import { assetsInNews } from "../market/news";
 import { collectSnapshot, type AssetSnapshot, type MarketSnapshot } from "../market/snapshot";
 import type { BriefingResult } from "./briefing";
 import { buildModeBriefing, type AnalyzedAsset } from "./ideas";
+import { strategyIdeaDrafts } from "./strategies";
 
-// Briefing sin IA: ideas armadas con reglas técnicas simples sobre datos reales.
-// Sirve para probar el sistema sin gastar en IA y como punto de comparación:
-// si la IA no le gana a estas reglas, no está aportando.
-export const RULES_VERSION = "reglas-v1";
+// Briefing sin IA: las ideas salen de las estrategias con reglas, probadas con el pasado.
+// Sirve para usar Tradex sin gastar en IA y como punto de comparación: si la IA no le gana a
+// estas estrategias, no está aportando.
+export const RULES_VERSION = "reglas-v2";
 
 function leverageFor(atrPct: number): number {
   if (atrPct < 3) return 3;
@@ -94,6 +96,20 @@ export function ruleIdea(asset: AssetSnapshot): IdeaDraft | null {
   return null;
 }
 
+function ruleHeadlines(snapshot: MarketSnapshot): MarketRecap["headlines"] {
+  return snapshot.headlines.slice(0, 5).map((n) => ({
+    title: n.title,
+    source: n.source,
+    url: n.url,
+    summary: n.summary.slice(0, 220),
+    why: "Titular reciente elegido por fecha: el briefing por reglas no evalúa su importancia.",
+    sentiment: "neutral" as const,
+    impact: "medio" as const,
+    category: "mercado" as const,
+    symbols: assetsInNews(n),
+  }));
+}
+
 function ruleRecap(snapshot: MarketSnapshot): MarketRecap {
   const byChange = [...snapshot.universe].sort((a, b) => b.change24hPct - a.change24hPct);
   const list = (items: typeof byChange) => items.map((u) => `${u.baseAsset} ${fmtPct(u.change24hPct, 1)}`).join(", ");
@@ -104,7 +120,7 @@ function ruleRecap(snapshot: MarketSnapshot): MarketRecap {
     `Las que más subieron: ${list(byChange.slice(0, 3))}.`,
     `Las que más bajaron: ${list(byChange.slice(-3).reverse())}.`,
   ].filter((s): s is string => s !== null);
-  return { summary, regime: "neutral", keyEvents: [] };
+  return { summary, regime: "neutral", keyEvents: [], headlines: ruleHeadlines(snapshot) };
 }
 
 export async function runRulesBriefing(log: (message: string) => void = () => {}): Promise<BriefingResult> {
@@ -115,9 +131,6 @@ export async function runRulesBriefing(log: (message: string) => void = () => {}
   });
   const analyses: AnalyzedAsset[] = snapshot.assets.map((asset) => ({ asset, analysis: ruleAnalysis(asset) }));
   const bySymbol = new Map(analyses.map((a) => [a.asset.symbol, a]));
-  const drafts = snapshot.assets.map(ruleIdea).filter((d): d is IdeaDraft => d !== null);
-  const note = "Ideas de prueba armadas con reglas técnicas simples, sin IA.";
-
   return {
     generatedAt: new Date().toISOString(),
     promptVersion: RULES_VERSION,
@@ -125,9 +138,35 @@ export async function runRulesBriefing(log: (message: string) => void = () => {}
     snapshot,
     recap: ruleRecap(snapshot),
     analyses: analyses.map((a) => ({ symbol: a.asset.symbol, analysis: a.analysis })),
-    briefings: ANALYSIS_MODES.map((mode) => buildModeBriefing(mode, note, drafts, bySymbol, config.maxIdeaLeverage)),
+    briefings: rulesModeBriefings(snapshot, bySymbol),
     aiCalls: [],
     costUsd: 0,
     warnings: snapshot.warnings,
   };
+}
+
+/**
+ * Las ideas de los tres modos sin IA. Técnico: las estrategias probadas (o, si no se pudieron
+ * calcular, la regla simple de seguir la tendencia). Fundamental: ninguna, porque nadie leyó las
+ * noticias. Ambos: las mismas de las estrategias, avisando que las noticias no se revisaron.
+ */
+export function rulesModeBriefings(snapshot: MarketSnapshot, bySymbol: ReadonlyMap<string, AnalyzedAsset>) {
+  const strategies = snapshot.strategies ? strategyIdeaDrafts(snapshot.strategies, config.maxIdeaLeverage) : null;
+  const technical: IdeaDraft[] = strategies ?? snapshot.assets.map(ruleIdea).filter((d): d is IdeaDraft => d !== null);
+  const technicalNote = strategies
+    ? strategies.length > 0
+      ? "Ideas de estrategias con reglas, probadas con años de velas de Binance (sin IA)."
+      : "Ninguna estrategia probada da señal hoy: a veces lo mejor es esperar."
+    : "Ideas de prueba armadas con una regla técnica simple, sin IA.";
+  const hybrid = technical.map((draft) => ({
+    ...draft,
+    fundamentalReason: "Briefing sin IA: nadie revisó las noticias. Míralas antes de entrar.",
+  }));
+  return ANALYSIS_MODES.map((mode) => {
+    if (mode === "tecnico") return buildModeBriefing(mode, technicalNote, technical, bySymbol, config.maxIdeaLeverage);
+    if (mode === "fundamental") {
+      return buildModeBriefing(mode, "Sin análisis de noticias no hay ideas fundamentales hoy.", [], bySymbol, config.maxIdeaLeverage);
+    }
+    return buildModeBriefing(mode, `${technicalNote} Las noticias no se revisaron.`, hybrid, bySymbol, config.maxIdeaLeverage);
+  });
 }

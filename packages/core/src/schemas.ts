@@ -7,6 +7,9 @@ import { BIASES, DIRECTIONS, HORIZONS } from "./types";
 
 const Bias = z.enum(BIASES);
 
+export const HEADLINE_CATEGORIES = ["regulacion", "flujos", "tecnologia", "seguridad", "macro", "empresas", "mercado"] as const;
+export type HeadlineCategory = (typeof HEADLINE_CATEGORIES)[number];
+
 export const MarketRecapSchema = z.object({
   summary: z
     .array(z.string())
@@ -23,6 +26,23 @@ export const MarketRecapSchema = z.object({
       }),
     )
     .describe("Eventos próximos que pueden mover el mercado. Lista vacía si no hay ninguno conocido"),
+  headlines: z
+    .array(
+      z.object({
+        title: z.string().describe("Titular en español, en una frase"),
+        source: z.string().describe("Medio de donde viene la noticia, tal como aparece en los datos"),
+        url: z.string().describe("Enlace de la noticia tal como aparece en los datos, o vacío"),
+        summary: z.string().describe("Qué pasó, en 1 o 2 frases en español, con los datos concretos de la noticia"),
+        why: z.string().describe("Por qué importa para el mercado o para una moneda, en una frase"),
+        sentiment: z.enum(["positiva", "negativa", "neutral"]).describe("Cómo afecta al precio"),
+        impact: z.enum(["alto", "medio", "bajo"]).describe("Cuánto puede mover el precio en los próximos días"),
+        category: z
+          .enum(HEADLINE_CATEGORIES)
+          .describe("Tema: regulacion, flujos (ETF e inversión), tecnologia, seguridad (hackeos y estafas), macro, empresas o mercado"),
+        symbols: z.array(z.string()).describe("Tickers afectados, por ejemplo BTC o SOL. Vacío si es general"),
+      }),
+    )
+    .describe("Las 3 a 6 noticias más importantes del día, elegidas de los titulares entregados"),
 });
 export type MarketRecap = z.infer<typeof MarketRecapSchema>;
 

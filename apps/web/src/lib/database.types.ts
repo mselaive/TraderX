@@ -82,13 +82,13 @@ isOneToOne: false
                   ]
                 },"idea_outcomes": {
                   Row: {
-                    "evaluated_at": string,"idea_id": string,"max_adverse_pct": number | null,"max_favorable_pct": number | null,"result_pct": number | null,"status": Database["public"]['Enums']["idea_status"]
+                    "closed_at": string | null,"entered_at": string | null,"entry_price": number | null,"evaluated_at": string,"exit_price": number | null,"idea_id": string,"max_adverse_pct": number | null,"max_favorable_pct": number | null,"result_pct": number | null,"status": Database["public"]['Enums']["idea_status"]
                   }
                   Insert: {
-                    "evaluated_at"?: string,"idea_id": string,"max_adverse_pct"?: number | null,"max_favorable_pct"?: number | null,"result_pct"?: number | null,"status": Database["public"]['Enums']["idea_status"]
+                    "closed_at"?: string | null,"entered_at"?: string | null,"entry_price"?: number | null,"evaluated_at"?: string,"exit_price"?: number | null,"idea_id": string,"max_adverse_pct"?: number | null,"max_favorable_pct"?: number | null,"result_pct"?: number | null,"status": Database["public"]['Enums']["idea_status"]
                   }
                   Update: {
-                    "evaluated_at"?: string,"idea_id"?: string,"max_adverse_pct"?: number | null,"max_favorable_pct"?: number | null,"result_pct"?: number | null,"status"?: Database["public"]['Enums']["idea_status"]
+                    "closed_at"?: string | null,"entered_at"?: string | null,"entry_price"?: number | null,"evaluated_at"?: string,"exit_price"?: number | null,"idea_id"?: string,"max_adverse_pct"?: number | null,"max_favorable_pct"?: number | null,"result_pct"?: number | null,"status"?: Database["public"]['Enums']["idea_status"]
                   }
                   Relationships: [
                     {
@@ -101,13 +101,13 @@ isOneToOne: true
                   ]
                 },"ideas": {
                   Row: {
-                    "atr_pct": number,"briefing_id": string,"confidence": number,"confidence_by_mode": number,"created_at": string,"direction": Database["public"]['Enums']["trade_direction"],"entry_high": number,"entry_low": number,"event_risk": boolean,"fundamental_alignment": number,"fundamental_reason": string,"funding_rate": number | null,"horizon": Database["public"]['Enums']["trade_horizon"],"id": string,"invalidation": string,"lessons": (string)[],"leverage": number,"liquidity_rank": number,"risk": NonNullable<Json>,"risk_level": Database["public"]['Enums']["risk_level"],"risk_score": number,"status": Database["public"]['Enums']["idea_status"],"stop": number,"symbol": string,"target_1": number,"target_2": number | null,"technical_alignment": number,"technical_reason": string,"thesis": string
+                    "atr_pct": number,"briefing_id": string,"confidence": number,"confidence_by_mode": number,"created_at": string,"direction": Database["public"]['Enums']["trade_direction"],"entry_high": number,"entry_low": number,"event_risk": boolean,"fundamental_alignment": number,"fundamental_reason": string,"funding_rate": number | null,"horizon": Database["public"]['Enums']["trade_horizon"],"id": string,"invalidation": string,"lessons": (string)[],"leverage": number,"liquidity_rank": number,"risk": NonNullable<Json>,"risk_level": Database["public"]['Enums']["risk_level"],"risk_score": number,"status": Database["public"]['Enums']["idea_status"],"stop": number,"strategy": string | null,"strategy_meta": Json | null,"symbol": string,"target_1": number,"target_2": number | null,"technical_alignment": number,"technical_reason": string,"thesis": string
                   }
                   Insert: {
-                    "atr_pct": number,"briefing_id": string,"confidence": number,"confidence_by_mode": number,"created_at"?: string,"direction": Database["public"]['Enums']["trade_direction"],"entry_high": number,"entry_low": number,"event_risk"?: boolean,"fundamental_alignment": number,"fundamental_reason": string,"funding_rate"?: number | null,"horizon": Database["public"]['Enums']["trade_horizon"],"id"?: string,"invalidation": string,"lessons"?: (string)[],"leverage": number,"liquidity_rank": number,"risk": NonNullable<Json>,"risk_level": Database["public"]['Enums']["risk_level"],"risk_score": number,"status"?: Database["public"]['Enums']["idea_status"],"stop": number,"symbol": string,"target_1": number,"target_2"?: number | null,"technical_alignment": number,"technical_reason": string,"thesis": string
+                    "atr_pct": number,"briefing_id": string,"confidence": number,"confidence_by_mode": number,"created_at"?: string,"direction": Database["public"]['Enums']["trade_direction"],"entry_high": number,"entry_low": number,"event_risk"?: boolean,"fundamental_alignment": number,"fundamental_reason": string,"funding_rate"?: number | null,"horizon": Database["public"]['Enums']["trade_horizon"],"id"?: string,"invalidation": string,"lessons"?: (string)[],"leverage": number,"liquidity_rank": number,"risk": NonNullable<Json>,"risk_level": Database["public"]['Enums']["risk_level"],"risk_score": number,"status"?: Database["public"]['Enums']["idea_status"],"stop": number,"strategy"?: string | null,"strategy_meta"?: Json | null,"symbol": string,"target_1": number,"target_2"?: number | null,"technical_alignment": number,"technical_reason": string,"thesis": string
                   }
                   Update: {
-                    "atr_pct"?: number,"briefing_id"?: string,"confidence"?: number,"confidence_by_mode"?: number,"created_at"?: string,"direction"?: Database["public"]['Enums']["trade_direction"],"entry_high"?: number,"entry_low"?: number,"event_risk"?: boolean,"fundamental_alignment"?: number,"fundamental_reason"?: string,"funding_rate"?: number | null,"horizon"?: Database["public"]['Enums']["trade_horizon"],"id"?: string,"invalidation"?: string,"lessons"?: (string)[],"leverage"?: number,"liquidity_rank"?: number,"risk"?: NonNullable<Json>,"risk_level"?: Database["public"]['Enums']["risk_level"],"risk_score"?: number,"status"?: Database["public"]['Enums']["idea_status"],"stop"?: number,"symbol"?: string,"target_1"?: number,"target_2"?: number | null,"technical_alignment"?: number,"technical_reason"?: string,"thesis"?: string
+                    "atr_pct"?: number,"briefing_id"?: string,"confidence"?: number,"confidence_by_mode"?: number,"created_at"?: string,"direction"?: Database["public"]['Enums']["trade_direction"],"entry_high"?: number,"entry_low"?: number,"event_risk"?: boolean,"fundamental_alignment"?: number,"fundamental_reason"?: string,"funding_rate"?: number | null,"horizon"?: Database["public"]['Enums']["trade_horizon"],"id"?: string,"invalidation"?: string,"lessons"?: (string)[],"leverage"?: number,"liquidity_rank"?: number,"risk"?: NonNullable<Json>,"risk_level"?: Database["public"]['Enums']["risk_level"],"risk_score"?: number,"status"?: Database["public"]['Enums']["idea_status"],"stop"?: number,"strategy"?: string | null,"strategy_meta"?: Json | null,"symbol"?: string,"target_1"?: number,"target_2"?: number | null,"technical_alignment"?: number,"technical_reason"?: string,"thesis"?: string
                   }
                   Relationships: [
                     {
@@ -202,13 +202,13 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "created_at": string,"direction": Database["public"]['Enums']["trade_direction"],"executed_at": string | null,"id": string,"idea_id": string | null,"leverage": number,"margin": number,"portfolio_id": string,"reject_reason": string | null,"status": Database["public"]['Enums']["order_status"],"stop": number | null,"symbol": string,"target": number | null
+                    "alerted_at": string | null,"checked_at": string | null,"created_at": string,"direction": Database["public"]['Enums']["trade_direction"],"executed_at": string | null,"exit_plan": Json | null,"expires_at": string | null,"id": string,"idea_id": string | null,"kind": string,"leverage": number,"limit_price": number | null,"margin": number | null,"order_type": string,"portfolio_id": string,"position_id": string | null,"reject_reason": string | null,"status": Database["public"]['Enums']["order_status"],"stop": number | null,"symbol": string,"target": number | null
                   }
                   Insert: {
-                    "created_at"?: string,"direction": Database["public"]['Enums']["trade_direction"],"executed_at"?: string | null,"id"?: string,"idea_id"?: string | null,"leverage": number,"margin": number,"portfolio_id": string,"reject_reason"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stop"?: number | null,"symbol": string,"target"?: number | null
+                    "alerted_at"?: string | null,"checked_at"?: string | null,"created_at"?: string,"direction": Database["public"]['Enums']["trade_direction"],"executed_at"?: string | null,"exit_plan"?: Json | null,"expires_at"?: string | null,"id"?: string,"idea_id"?: string | null,"kind"?: string,"leverage": number,"limit_price"?: number | null,"margin"?: number | null,"order_type"?: string,"portfolio_id": string,"position_id"?: string | null,"reject_reason"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stop"?: number | null,"symbol": string,"target"?: number | null
                   }
                   Update: {
-                    "created_at"?: string,"direction"?: Database["public"]['Enums']["trade_direction"],"executed_at"?: string | null,"id"?: string,"idea_id"?: string | null,"leverage"?: number,"margin"?: number,"portfolio_id"?: string,"reject_reason"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stop"?: number | null,"symbol"?: string,"target"?: number | null
+                    "alerted_at"?: string | null,"checked_at"?: string | null,"created_at"?: string,"direction"?: Database["public"]['Enums']["trade_direction"],"executed_at"?: string | null,"exit_plan"?: Json | null,"expires_at"?: string | null,"id"?: string,"idea_id"?: string | null,"kind"?: string,"leverage"?: number,"limit_price"?: number | null,"margin"?: number | null,"order_type"?: string,"portfolio_id"?: string,"position_id"?: string | null,"reject_reason"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"stop"?: number | null,"symbol"?: string,"target"?: number | null
                   }
                   Relationships: [
                     {
@@ -219,6 +219,31 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "orders_portfolio_id_fkey"
+      columns: ["portfolio_id"]
+isOneToOne: false
+      referencedRelation: "portfolios"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "orders_position_id_fkey"
+      columns: ["position_id"]
+isOneToOne: false
+      referencedRelation: "positions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"portfolio_snapshots": {
+                  Row: {
+                    "cash": number,"equity": number,"id": number,"margin_used": number,"portfolio_id": string,"taken_at": string,"unrealized_pnl": number
+                  }
+                  Insert: {
+                    "cash": number,"equity": number,"id"?: never,"margin_used": number,"portfolio_id": string,"taken_at"?: string,"unrealized_pnl": number
+                  }
+                  Update: {
+                    "cash"?: number,"equity"?: number,"id"?: never,"margin_used"?: number,"portfolio_id"?: string,"taken_at"?: string,"unrealized_pnl"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "portfolio_snapshots_portfolio_id_fkey"
       columns: ["portfolio_id"]
 isOneToOne: false
       referencedRelation: "portfolios"
@@ -252,16 +277,22 @@ isOneToOne: false
                   ]
                 },"positions": {
                   Row: {
-                    "close_price": number | null,"closed_at": string | null,"direction": Database["public"]['Enums']["trade_direction"],"entry_price": number,"id": string,"leverage": number,"liquidation_price": number | null,"margin": number,"opened_at": string,"order_id": string | null,"portfolio_id": string,"quantity": number,"realized_pnl": number | null,"status": Database["public"]['Enums']["position_status"],"stop": number | null,"symbol": string,"target": number | null
+                    "alerted_at": string | null,"best_price": number | null,"close_price": number | null,"close_reason": string | null,"closed_at": string | null,"direction": Database["public"]['Enums']["trade_direction"],"entry_price": number,"exit_plan": Json | null,"fees": number,"funding": number,"funding_checked_at": string | null,"funding_until": string | null,"id": string,"idea_id": string | null,"initial_stop": number | null,"initial_target": number | null,"last_price": number | null,"leverage": number,"liquidation_price": number | null,"margin": number,"margin_released": number,"max_hold_until": string | null,"opened_at": string,"order_id": string | null,"partial_alerted_at": string | null,"partial_pnl": number,"partial_price": number | null,"partial_taken_at": string | null,"portfolio_id": string,"quantity": number,"realized_pnl": number | null,"status": Database["public"]['Enums']["position_status"],"stop": number | null,"symbol": string,"target": number | null,"unrealized_pnl": number,"updated_at": string
                   }
                   Insert: {
-                    "close_price"?: number | null,"closed_at"?: string | null,"direction": Database["public"]['Enums']["trade_direction"],"entry_price": number,"id"?: string,"leverage": number,"liquidation_price"?: number | null,"margin": number,"opened_at"?: string,"order_id"?: string | null,"portfolio_id": string,"quantity": number,"realized_pnl"?: number | null,"status"?: Database["public"]['Enums']["position_status"],"stop"?: number | null,"symbol": string,"target"?: number | null
+                    "alerted_at"?: string | null,"best_price"?: number | null,"close_price"?: number | null,"close_reason"?: string | null,"closed_at"?: string | null,"direction": Database["public"]['Enums']["trade_direction"],"entry_price": number,"exit_plan"?: Json | null,"fees"?: number,"funding"?: number,"funding_checked_at"?: string | null,"funding_until"?: string | null,"id"?: string,"idea_id"?: string | null,"initial_stop"?: number | null,"initial_target"?: number | null,"last_price"?: number | null,"leverage": number,"liquidation_price"?: number | null,"margin": number,"margin_released"?: number,"max_hold_until"?: string | null,"opened_at"?: string,"order_id"?: string | null,"partial_alerted_at"?: string | null,"partial_pnl"?: number,"partial_price"?: number | null,"partial_taken_at"?: string | null,"portfolio_id": string,"quantity": number,"realized_pnl"?: number | null,"status"?: Database["public"]['Enums']["position_status"],"stop"?: number | null,"symbol": string,"target"?: number | null,"unrealized_pnl"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "close_price"?: number | null,"closed_at"?: string | null,"direction"?: Database["public"]['Enums']["trade_direction"],"entry_price"?: number,"id"?: string,"leverage"?: number,"liquidation_price"?: number | null,"margin"?: number,"opened_at"?: string,"order_id"?: string | null,"portfolio_id"?: string,"quantity"?: number,"realized_pnl"?: number | null,"status"?: Database["public"]['Enums']["position_status"],"stop"?: number | null,"symbol"?: string,"target"?: number | null
+                    "alerted_at"?: string | null,"best_price"?: number | null,"close_price"?: number | null,"close_reason"?: string | null,"closed_at"?: string | null,"direction"?: Database["public"]['Enums']["trade_direction"],"entry_price"?: number,"exit_plan"?: Json | null,"fees"?: number,"funding"?: number,"funding_checked_at"?: string | null,"funding_until"?: string | null,"id"?: string,"idea_id"?: string | null,"initial_stop"?: number | null,"initial_target"?: number | null,"last_price"?: number | null,"leverage"?: number,"liquidation_price"?: number | null,"margin"?: number,"margin_released"?: number,"max_hold_until"?: string | null,"opened_at"?: string,"order_id"?: string | null,"partial_alerted_at"?: string | null,"partial_pnl"?: number,"partial_price"?: number | null,"partial_taken_at"?: string | null,"portfolio_id"?: string,"quantity"?: number,"realized_pnl"?: number | null,"status"?: Database["public"]['Enums']["position_status"],"stop"?: number | null,"symbol"?: string,"target"?: number | null,"unrealized_pnl"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "positions_idea_id_fkey"
+      columns: ["idea_id"]
+isOneToOne: false
+      referencedRelation: "ideas"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "positions_order_id_fkey"
       columns: ["order_id"]
 isOneToOne: false
@@ -274,6 +305,19 @@ isOneToOne: false
       referencedRelation: "portfolios"
       referencedColumns: ["id"]
     }
+                  ]
+                },"price_alerts": {
+                  Row: {
+                    "checked_at": string | null,"created_at": string,"direction": string,"id": string,"note": string | null,"price": number,"symbol": string,"triggered_at": string | null,"triggered_price": number | null,"user_id": string
+                  }
+                  Insert: {
+                    "checked_at"?: string | null,"created_at"?: string,"direction": string,"id"?: string,"note"?: string | null,"price": number,"symbol": string,"triggered_at"?: string | null,"triggered_price"?: number | null,"user_id": string
+                  }
+                  Update: {
+                    "checked_at"?: string | null,"created_at"?: string,"direction"?: string,"id"?: string,"note"?: string | null,"price"?: number,"symbol"?: string,"triggered_at"?: string | null,"triggered_price"?: number | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"profiles": {
                   Row: {
@@ -288,15 +332,72 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"trader_profiles": {
+                },"strategy_reports": {
                   Row: {
-                    "briefing_hour": number,"excluded_symbols": (string)[],"experience": string,"horizon": Database["public"]['Enums']["trade_horizon"],"max_leverage": number,"max_risk": Database["public"]['Enums']["risk_level"],"mode": Database["public"]['Enums']["analysis_mode"],"notify_email": boolean,"onboarded_at": string | null,"technical_weight": number,"timezone": string,"updated_at": string,"user_id": string,"watchlist": (string)[]
+                    "coins": number,"filtered": NonNullable<Json>,"generated_at": string,"period_from": string,"period_to": string,"signals": NonNullable<Json>,"snapshot_id": string,"summaries": NonNullable<Json>
                   }
                   Insert: {
-                    "briefing_hour"?: number,"excluded_symbols"?: (string)[],"experience"?: string,"horizon"?: Database["public"]['Enums']["trade_horizon"],"max_leverage"?: number,"max_risk"?: Database["public"]['Enums']["risk_level"],"mode"?: Database["public"]['Enums']["analysis_mode"],"notify_email"?: boolean,"onboarded_at"?: string | null,"technical_weight"?: number,"timezone"?: string,"updated_at"?: string,"user_id": string,"watchlist"?: (string)[]
+                    "coins": number,"filtered"?: NonNullable<Json>,"generated_at": string,"period_from": string,"period_to": string,"signals"?: NonNullable<Json>,"snapshot_id": string,"summaries": NonNullable<Json>
                   }
                   Update: {
-                    "briefing_hour"?: number,"excluded_symbols"?: (string)[],"experience"?: string,"horizon"?: Database["public"]['Enums']["trade_horizon"],"max_leverage"?: number,"max_risk"?: Database["public"]['Enums']["risk_level"],"mode"?: Database["public"]['Enums']["analysis_mode"],"notify_email"?: boolean,"onboarded_at"?: string | null,"technical_weight"?: number,"timezone"?: string,"updated_at"?: string,"user_id"?: string,"watchlist"?: (string)[]
+                    "coins"?: number,"filtered"?: NonNullable<Json>,"generated_at"?: string,"period_from"?: string,"period_to"?: string,"signals"?: NonNullable<Json>,"snapshot_id"?: string,"summaries"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "strategy_reports_snapshot_id_fkey"
+      columns: ["snapshot_id"]
+isOneToOne: true
+      referencedRelation: "market_snapshots"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"strategy_runs": {
+                  Row: {
+                    "base_asset": string,"buy_hold_pct": number,"candles": number,"compounded": NonNullable<Json>,"created_at": string,"evidence": string,"id": number,"last_year": NonNullable<Json>,"open_trade": Json | null,"period_from": string,"period_to": string,"snapshot_id": string,"stats": NonNullable<Json>,"strategy": string,"symbol": string,"trades": NonNullable<Json>,"years": NonNullable<Json>
+                  }
+                  Insert: {
+                    "base_asset": string,"buy_hold_pct": number,"candles": number,"compounded": NonNullable<Json>,"created_at"?: string,"evidence": string,"id"?: never,"last_year": NonNullable<Json>,"open_trade"?: Json | null,"period_from": string,"period_to": string,"snapshot_id": string,"stats": NonNullable<Json>,"strategy": string,"symbol": string,"trades"?: NonNullable<Json>,"years": NonNullable<Json>
+                  }
+                  Update: {
+                    "base_asset"?: string,"buy_hold_pct"?: number,"candles"?: number,"compounded"?: NonNullable<Json>,"created_at"?: string,"evidence"?: string,"id"?: never,"last_year"?: NonNullable<Json>,"open_trade"?: Json | null,"period_from"?: string,"period_to"?: string,"snapshot_id"?: string,"stats"?: NonNullable<Json>,"strategy"?: string,"symbol"?: string,"trades"?: NonNullable<Json>,"years"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "strategy_runs_snapshot_id_fkey"
+      columns: ["snapshot_id"]
+isOneToOne: false
+      referencedRelation: "market_snapshots"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"trade_notes": {
+                  Row: {
+                    "created_at": string,"lesson": string | null,"order_id": string,"reason": string | null,"updated_at": string,"user_id": string
+                  }
+                  Insert: {
+                    "created_at"?: string,"lesson"?: string | null,"order_id": string,"reason"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"lesson"?: string | null,"order_id"?: string,"reason"?: string | null,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "trade_notes_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: true
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"trader_profiles": {
+                  Row: {
+                    "briefing_hour": number,"excluded_symbols": (string)[],"experience": string,"horizon": Database["public"]['Enums']["trade_horizon"],"max_leverage": number,"max_risk": Database["public"]['Enums']["risk_level"],"mode": Database["public"]['Enums']["analysis_mode"],"notify_email": boolean,"onboarded_at": string | null,"protections": NonNullable<Json>,"technical_weight": number,"telegram_alerts": boolean,"telegram_briefing": boolean,"telegram_chat_id": number | null,"telegram_last_briefing_at": string | null,"telegram_last_signals_at": string | null,"telegram_link_code": string | null,"telegram_link_expires_at": string | null,"telegram_signals": boolean,"telegram_username": string | null,"timezone": string,"updated_at": string,"user_id": string,"watchlist": (string)[]
+                  }
+                  Insert: {
+                    "briefing_hour"?: number,"excluded_symbols"?: (string)[],"experience"?: string,"horizon"?: Database["public"]['Enums']["trade_horizon"],"max_leverage"?: number,"max_risk"?: Database["public"]['Enums']["risk_level"],"mode"?: Database["public"]['Enums']["analysis_mode"],"notify_email"?: boolean,"onboarded_at"?: string | null,"protections"?: NonNullable<Json>,"technical_weight"?: number,"telegram_alerts"?: boolean,"telegram_briefing"?: boolean,"telegram_chat_id"?: number | null,"telegram_last_briefing_at"?: string | null,"telegram_last_signals_at"?: string | null,"telegram_link_code"?: string | null,"telegram_link_expires_at"?: string | null,"telegram_signals"?: boolean,"telegram_username"?: string | null,"timezone"?: string,"updated_at"?: string,"user_id": string,"watchlist"?: (string)[]
+                  }
+                  Update: {
+                    "briefing_hour"?: number,"excluded_symbols"?: (string)[],"experience"?: string,"horizon"?: Database["public"]['Enums']["trade_horizon"],"max_leverage"?: number,"max_risk"?: Database["public"]['Enums']["risk_level"],"mode"?: Database["public"]['Enums']["analysis_mode"],"notify_email"?: boolean,"onboarded_at"?: string | null,"protections"?: NonNullable<Json>,"technical_weight"?: number,"telegram_alerts"?: boolean,"telegram_briefing"?: boolean,"telegram_chat_id"?: number | null,"telegram_last_briefing_at"?: string | null,"telegram_last_signals_at"?: string | null,"telegram_link_code"?: string | null,"telegram_link_expires_at"?: string | null,"telegram_signals"?: boolean,"telegram_username"?: string | null,"timezone"?: string,"updated_at"?: string,"user_id"?: string,"watchlist"?: (string)[]
                   }
                   Relationships: [
                     {
@@ -310,20 +411,67 @@ isOneToOne: true
                 }
           }
           Views: {
-            [_ in never]: never
+            "ledger_totals": {
+                  Row: {
+                    "amount": number | null,"kind": Database["public"]['Enums']["ledger_kind"] | null,"portfolio_id": string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ledger_entries_portfolio_id_fkey"
+      columns: ["portfolio_id"]
+isOneToOne: false
+      referencedRelation: "portfolios"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
-            "join_league":
+            "advance_position_stop":
+{ Args: { "p_best": number,"p_position": string,"p_stop": number }; Returns: boolean
+                           },
+"advance_position_target":
+{ Args: { "p_position": string,"p_target": number }; Returns: boolean
+                           },
+"apply_funding":
+{ Args: { "p_amount": number,"p_position": string,"p_until": string }; Returns: boolean
+                           },
+"close_position":
+{ Args: { "p_exit": number,"p_fee": number,"p_partial_seen"?: boolean,"p_pnl": number,"p_position": string,"p_reason": string }; Returns: boolean
+                           },
+"daily_equity":
+{ Args: { "p_portfolio": string,"p_since": string,"p_time_zone": string }; Returns: {
+              "day": string,"equity": number
+            }[]
+                           },
+"execute_close_order":
+{ Args: { "p_exit": number,"p_fee": number,"p_order": string,"p_partial_seen"?: boolean,"p_pnl": number }; Returns: Json
+                           },
+"execute_open_order":
+{ Args: { "p_entry": number,"p_fee": number,"p_liquidation": number,"p_order": string,"p_quantity": number }; Returns: Json
+                           },
+"join_league":
 { Args: { "p_code": string }; Returns: string
+                           },
+"latest_market":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "base_asset": string,"change_24h_pct": number,"closes_30": Json,"image": string,"last_price": number,"name": string,"spark_24h": Json,"symbol": string,"taken_at": string
+            }[]
                            },
 "league_standings":
 { Args: { "p_league": string }; Returns: {
               "balance": number,"display_name": string,"joined_at": string,"user_id": string
             }[]
+                           },
+"portfolio_max_drawdown":
+{ Args: { "p_portfolio": string }; Returns: number
+                           },
+"take_partial_profit":
+{ Args: { "p_fee": number,"p_fraction": number,"p_pnl": number,"p_position": string,"p_price": number }; Returns: boolean
                            }
           }
           Enums: {
-            "analysis_mode": "tecnico"|"fundamental"|"hibrido","idea_status": "pendiente"|"activa"|"objetivo"|"stop"|"liquidada"|"expirada","ledger_kind": "deposito"|"margen_bloqueado"|"margen_liberado"|"pnl_realizado"|"funding"|"comision"|"liquidacion","order_status": "pendiente"|"ejecutada"|"rechazada"|"cancelada","position_status": "abierta"|"cerrada"|"liquidada","risk_level": "conservadora"|"moderada"|"riesgosa"|"peligrosa","trade_direction": "long"|"short","trade_horizon": "intradia"|"swing"|"posicion"
+            "analysis_mode": "tecnico"|"fundamental"|"hibrido","idea_status": "pendiente"|"activa"|"objetivo"|"stop"|"liquidada"|"expirada","ledger_kind": "deposito"|"margen_bloqueado"|"margen_liberado"|"pnl_realizado"|"funding"|"comision"|"liquidacion","order_status": "pendiente"|"ejecutada"|"rechazada"|"cancelada"|"vencida","position_status": "abierta"|"cerrada"|"liquidada","risk_level": "conservadora"|"moderada"|"riesgosa"|"peligrosa","trade_direction": "long"|"short","trade_horizon": "intradia"|"swing"|"posicion"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -443,7 +591,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "analysis_mode": ["tecnico", "fundamental", "hibrido"],"idea_status": ["pendiente", "activa", "objetivo", "stop", "liquidada", "expirada"],"ledger_kind": ["deposito", "margen_bloqueado", "margen_liberado", "pnl_realizado", "funding", "comision", "liquidacion"],"order_status": ["pendiente", "ejecutada", "rechazada", "cancelada"],"position_status": ["abierta", "cerrada", "liquidada"],"risk_level": ["conservadora", "moderada", "riesgosa", "peligrosa"],"trade_direction": ["long", "short"],"trade_horizon": ["intradia", "swing", "posicion"]
+            "analysis_mode": ["tecnico", "fundamental", "hibrido"],"idea_status": ["pendiente", "activa", "objetivo", "stop", "liquidada", "expirada"],"ledger_kind": ["deposito", "margen_bloqueado", "margen_liberado", "pnl_realizado", "funding", "comision", "liquidacion"],"order_status": ["pendiente", "ejecutada", "rechazada", "cancelada", "vencida"],"position_status": ["abierta", "cerrada", "liquidada"],"risk_level": ["conservadora", "moderada", "riesgosa", "peligrosa"],"trade_direction": ["long", "short"],"trade_horizon": ["intradia", "swing", "posicion"]
           }
         }
 } as const

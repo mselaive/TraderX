@@ -13,6 +13,7 @@ const RSS = `<?xml version="1.0"?>
     <link>https://example.com/a</link>
     <pubDate>Sat, 27 Sep 2026 10:00:00 GMT</pubDate>
     <description><![CDATA[<p>Big <b>inflows</b> today.</p>]]></description>
+    <media:content url="https://example.com/a.jpg" medium="image" />
   </item>
   <item>
     <title>Solana upgrade goes live</title>
@@ -23,14 +24,19 @@ const RSS = `<?xml version="1.0"?>
 </channel></rss>`;
 
 function news(title: string): NewsItem {
-  return { source: "Test", title, url: "", publishedAt: "2026-09-27T00:00:00.000Z", summary: "" };
+  return { source: "Test", title, url: "", publishedAt: "2026-09-27T00:00:00.000Z", summary: "", image: null };
 }
 
 describe("noticias", () => {
   it("lee un feed RSS y limpia el HTML", () => {
     const items = parseRss(RSS, "Test");
     expect(items).toHaveLength(2);
-    expect(items[0]).toMatchObject({ title: "Bitcoin ETF inflows hit a record", summary: "Big inflows today." });
+    expect(items[0]).toMatchObject({
+      title: "Bitcoin ETF inflows hit a record",
+      summary: "Big inflows today.",
+      image: "https://example.com/a.jpg",
+    });
+    expect(items[1]!.image).toBeNull();
   });
 
   it("asocia noticias a monedas por nombre o ticker sin confundir palabras comunes", () => {
@@ -99,6 +105,18 @@ describe("filtro de monedas", () => {
     const selected = selectForAnalysis(candidates, 5).map((c) => c.symbol);
     expect(selected).toEqual(["BTCUSDT", "ETHUSDT", "AAAUSDT", "BBBUSDT", "CCCUSDT"]);
   });
+
+  it("las monedas con señal de una estrategia se analizan siempre, aunque tengan poco interés", () => {
+    const candidates = [
+      { symbol: "BTCUSDT", interest: 5 },
+      { symbol: "ETHUSDT", interest: 4 },
+      { symbol: "AAAUSDT", interest: 90 },
+      { symbol: "BBBUSDT", interest: 80 },
+      { symbol: "ZZZUSDT", interest: 1 },
+    ];
+    const selected = selectForAnalysis(candidates, 4, new Set(["ZZZUSDT"])).map((c) => c.symbol);
+    expect(selected).toEqual(["BTCUSDT", "ETHUSDT", "ZZZUSDT", "AAAUSDT"]);
+  });
 });
 
 function analyzed(symbol: string, price: number, atrPct: number): AnalyzedAsset {
@@ -109,7 +127,14 @@ function analyzed(symbol: string, price: number, atrPct: number): AnalyzedAsset 
     lastPrice: price,
     change24hPct: 0,
     quoteVolume24h: 1e9,
+    onboardDate: null,
+    deliveryDate: null,
     interest: 10,
+    name: null,
+    image: null,
+    marketCapUsd: null,
+    closes30: [],
+    spark24h: [],
     daily: snapshot({ price, atrPct }),
     h4: null,
     derivatives: { markPrice: price, fundingRate: 0.0001, openInterestChange7dPct: 5, longShortRatio: 1.2 },

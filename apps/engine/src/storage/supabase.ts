@@ -1,9 +1,13 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { config } from "../config";
 import type { BriefingResult } from "../pipeline/briefing";
+import type { StrategyReport } from "../pipeline/strategies";
 
-function client(): SupabaseClient {
-  // La clave secreta salta las reglas de seguridad (RLS): sólo se usa aquí, en el servidor.
+/** Cliente con la clave secreta: salta las reglas de seguridad (RLS). Sólo se usa en el motor. */
+export function serviceClient(): SupabaseClient {
+  if (!config.supabaseUrl || !config.supabaseSecretKey) {
+    throw new Error("Falta configurar Supabase en .env (NEXT_PUBLIC_SUPABASE_URL y SUPABASE_SECRET_KEY). Prueba: npm run db:env");
+  }
   return createClient(config.supabaseUrl, config.supabaseSecretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -14,10 +18,54 @@ function check<T>(result: { data: T; error: { message: string } | null }, what: 
   return result.data;
 }
 
+/** Días que se guardan las pruebas por moneda (con sus operaciones): pesan bastante. */
+const STRATEGY_RUNS_KEPT_DAYS = 14;
+
+/** Guarda la prueba de las estrategias de una foto del mercado y borra las pruebas viejas por moneda. */
+async function saveStrategyReport(db: SupabaseClient, snapshotId: string, report: StrategyReport): Promise<void> {
+  check(
+    await db.from("strategy_reports").insert({
+      snapshot_id: snapshotId,
+      generated_at: report.generatedAt,
+      period_from: new Date(report.from).toISOString(),
+      period_to: new Date(report.to).toISOString(),
+      coins: report.coins,
+      summaries: report.summaries,
+      signals: report.signals,
+      filtered: report.filtered,
+    }),
+    "la prueba de las estrategias",
+  );
+  const rows = report.runs.map((run) => ({
+    snapshot_id: snapshotId,
+    strategy: run.strategy,
+    symbol: run.symbol,
+    base_asset: run.baseAsset,
+    candles: run.candles,
+    period_from: new Date(run.from).toISOString(),
+    period_to: new Date(run.to).toISOString(),
+    stats: run.stats,
+    last_year: run.lastYear,
+    compounded: run.compounded,
+    buy_hold_pct: Number(run.buyHoldPct.toFixed(4)),
+    years: run.years,
+    evidence: run.evidence,
+    trades: run.trades,
+    open_trade: run.open,
+  }));
+  for (let i = 0; i < rows.length; i += 50) {
+    check(await db.from("strategy_runs").insert(rows.slice(i, i + 50)), "las pruebas por moneda");
+  }
+  const cutoff = new Date(Date.now() - STRATEGY_RUNS_KEPT_DAYS * 86_400_000).toISOString();
+  check(await db.from("strategy_runs").delete().lt("created_at", cutoff), "las pruebas antiguas");
+}
+
 /** Guarda el briefing completo. Devuelve el id de la foto del mercado. */
 export async function saveBriefing(result: BriefingResult): Promise<string> {
-  const db = client();
+  const db = serviceClient();
   const { snapshot } = result;
+  // La prueba de las estrategias va en sus propias tablas, no dentro de la foto del mercado.
+  const { strategies, ...data } = snapshot;
 
   const snapshotRow = check(
     await db
@@ -27,7 +75,7 @@ export async function saveBriefing(result: BriefingResult): Promise<string> {
         fear_greed: snapshot.fearGreed,
         global_market: snapshot.global,
         recap: result.recap,
-        data: snapshot,
+        data,
         prompt_version: result.promptVersion,
         models: result.models,
         cost_usd: Number(result.costUsd.toFixed(4)),
@@ -38,6 +86,7 @@ export async function saveBriefing(result: BriefingResult): Promise<string> {
     "la foto del mercado",
   ) as { id: string };
   const snapshotId = snapshotRow.id;
+  if (strategies) await saveStrategyReport(db, snapshotId, strategies);
 
   const assetsBySymbol = new Map(snapshot.assets.map((a) => [a.symbol, a]));
   check(
@@ -99,6 +148,8 @@ export async function saveBriefing(result: BriefingResult): Promise<string> {
           risk_level: idea.risk.level,
           risk: idea.risk,
           lessons: idea.lessons,
+          strategy: idea.strategy?.id ?? null,
+          strategy_meta: idea.strategy,
         })),
       ),
       `las ideas del modo ${briefing.mode}`,

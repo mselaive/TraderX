@@ -1,0 +1,18 @@
+{
+  "name": "@tradex/portfolio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Portafolio simulado de Tradex: ejecuta órdenes de mercado y límite, mueve stops, cobra el funding y cierra posiciones.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.57.0",
+    "@tradex/core": "*"
+  }
+}

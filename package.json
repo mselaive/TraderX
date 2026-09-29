@@ -7,6 +7,7 @@
     "apps/*"
   ],
   "scripts": {
+    "start": "node scripts/start.mjs",
     "dev": "npm run dev -w @tradex/web",
     "db:start": "npx supabase@2.118.0 start",
     "db:stop": "npx supabase@2.118.0 stop",
@@ -15,8 +16,15 @@
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "scan": "npm run scan -w @tradex/engine",
+    "estrategias": "npm run estrategias -w @tradex/engine --",
+    "resultados": "npm run resultados -w @tradex/engine",
     "briefing": "npm run briefing -w @tradex/engine --",
     "briefing:reglas": "npm run reglas -w @tradex/engine --",
+    "briefing:plantilla": "npm run plantilla -w @tradex/engine --",
+    "briefing:importar": "npm run importar -w @tradex/engine --",
+    "portafolio": "npm run portafolio -w @tradex/engine",
+    "portafolio:vigilar": "npm run portafolio -w @tradex/engine -- --vigilar",
+    "telegram": "npm run telegram -w @tradex/engine --",
     "db:migrate": "npm run migrate -w @tradex/engine"
   },
   "devDependencies": {

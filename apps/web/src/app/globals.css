@@ -73,10 +73,187 @@ dd {
   outline-offset: 2px;
 }
 
+/*
+ * Movimiento: sutil y con propósito (aparecer, dibujar datos, cintas de precios).
+ * Todo se apaga con "reducir movimiento" del sistema operativo.
+ */
+html {
+  scroll-behavior: smooth;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes gauge-sweep {
+  from {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes candle-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Líneas de datos que se dibujan solas (el path necesita pathLength="1"). */
+.draw-line {
+  stroke-dasharray: 1;
+  animation: draw 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.gauge-needle {
+  transform-origin: 70px 66px;
+  transform: rotate(var(--gauge-angle));
+  animation: gauge-sweep 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both;
+}
+
+.animate-marquee {
+  animation: marquee 70s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+.animate-pulse-soft {
+  animation: pulse-soft 2s ease-in-out infinite;
+}
+
+.animate-float {
+  animation: float 7s ease-in-out infinite;
+}
+
+/* Notificación que baja, se queda un rato y se va, en ciclo (maqueta del teléfono). */
+@keyframes toast {
+  0%,
+  18% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.96);
+  }
+  24%,
+  70% {
+    opacity: 1;
+    transform: none;
+  }
+  76%,
+  100% {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.96);
+  }
+}
+
+.animate-toast {
+  animation: toast 9s cubic-bezier(0.2, 0.8, 0.2, 1) 1s infinite both;
+}
+
+.animate-candle {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: candle-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* Números que cuentan hasta su valor (--to). Sin soporte de @property, aparecen directo. */
+@property --count {
+  syntax: "<integer>";
+  initial-value: 0;
+  inherits: false;
+}
+
+@keyframes count-up {
+  from {
+    --count: 0;
+  }
+  to {
+    --count: var(--to);
+  }
+}
+
+.count-up {
+  animation: count-up 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) 0.4s both;
+  counter-reset: count var(--count);
+}
+
+.count-up::after {
+  content: counter(count);
+}
+
+/* Aparecer al entrar en pantalla (Chrome y Edge; en los demás se ve sin animación). */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: fade-up linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 30%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   *,
   ::before,
   ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .reveal {
+    animation: none !important;
   }
 }

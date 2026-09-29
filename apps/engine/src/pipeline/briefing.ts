@@ -16,13 +16,15 @@ import {
   analystPrompt,
   marketContextBlock,
   recapPrompt,
+  strategiesBlock,
   strategistInstruction,
   strategistSystem,
 } from "../ai/prompts";
 import { config } from "../config";
 import { mapLimit } from "../lib/concurrency";
 import { collectSnapshot, type AssetSnapshot, type MarketSnapshot } from "../market/snapshot";
-import { buildModeBriefing, type AnalyzedAsset, type ModeBriefing } from "./ideas";
+import { buildModeBriefing, hybridDrafts, technicalDrafts, withStrategySupport, type AnalyzedAsset, type ModeBriefing } from "./ideas";
+import { strategyIdeaDrafts } from "./strategies";
 
 export interface BriefingResult {
   generatedAt: string;
@@ -105,24 +107,40 @@ export async function runBriefing(options: BriefingOptions = {}): Promise<Briefi
 
   const bySymbol = new Map(analyses.map((a) => [a.asset.symbol, a]));
   const system = strategistSystem(config.maxIdeaLeverage);
-  const strategistContext = `${context}\n\n${analysesBlock(analyses)}`;
+  const strategyDrafts = snapshot.strategies ? strategyIdeaDrafts(snapshot.strategies, config.maxIdeaLeverage) : null;
+  const strategistContext = [context, analysesBlock(analyses), snapshot.strategies ? strategiesBlock(snapshot.strategies) : ""]
+    .filter(Boolean)
+    .join("\n\n");
   const briefings: ModeBriefing[] = [];
 
   // En secuencia: la segunda y la tercera llamada reutilizan la caché de la primera.
   for (const mode of modes) {
+    // El modo técnico lo resuelven las estrategias probadas: no hace falta gastar en la IA.
+    if (mode === "tecnico" && strategyDrafts) {
+      const note =
+        strategyDrafts.length > 0
+          ? "Ideas de estrategias con reglas, probadas con años de velas de Binance."
+          : "Ninguna estrategia probada da señal hoy: a veces lo mejor es esperar.";
+      briefings.push(buildModeBriefing(mode, note, technicalDrafts(strategyDrafts, []), bySymbol, config.maxIdeaLeverage));
+      continue;
+    }
     log(`Creando ideas para el modo ${mode} con ${config.modelIdeas}…`);
     try {
       const response = await ai.structured({
         label: `ideas:${mode}`,
         model: config.modelIdeas,
-        effort: "high",
+        effort: config.effortIdeas,
+        // El razonamiento cuenta dentro del límite: se deja espacio para pensar y para el JSON.
+        maxTokens: 20000,
         system,
         sharedContext: strategistContext,
         prompt: strategistInstruction(mode),
         schema: IdeasResponseSchema,
         promptVersion: PROMPT_VERSION,
       });
-      briefings.push(buildModeBriefing(mode, response.marketNote, response.ideas, bySymbol, config.maxIdeaLeverage));
+      const drafts =
+        mode === "hibrido" ? hybridDrafts(strategyDrafts ?? [], response.ideas, bySymbol) : withStrategySupport(response.ideas, strategyDrafts ?? []);
+      briefings.push(buildModeBriefing(mode, response.marketNote, drafts, bySymbol, config.maxIdeaLeverage));
     } catch (error) {
       warnings.push(`Ideas del modo ${mode}: ${message(error)}`);
     }

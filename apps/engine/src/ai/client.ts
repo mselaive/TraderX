@@ -2,11 +2,13 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 
-// Precios de lista por millón de tokens (entrada / salida). Sirven para estimar
-// el costo de cada llamada; la factura real está en la consola de Anthropic.
-const PRICES: Record<string, { input: number; output: number }> = {
+// Precios de lista por millón de tokens (entrada / salida y, si difiere del 10 % de la
+// entrada, la lectura de caché). Sirven para estimar el costo de cada llamada; la
+// factura real está en la consola de Anthropic.
+const PRICES: Record<string, { input: number; output: number; cacheRead?: number }> = {
   "claude-haiku-4-5": { input: 1, output: 5 },
   "claude-sonnet-5": { input: 2, output: 10 },
+  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
   "claude-opus-5": { input: 5, output: 25 },
   "claude-opus-4-8": { input: 5, output: 25 },
   "claude-fable-5-1": { input: 10, output: 50 },
@@ -16,7 +18,7 @@ const CACHE_READ_MULTIPLIER = 0.1;
 
 // En estos modelos, si un filtro de seguridad rechaza la solicitud, la API la
 // reintenta sola con el modelo de respaldo recomendado por Anthropic.
-const SERVER_FALLBACK_MODELS = new Set(["claude-opus-5", "claude-fable-5-1"]);
+const SERVER_FALLBACK_MODELS = new Set(["claude-opus-5-5", "claude-opus-5", "claude-fable-5-1"]);
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
@@ -54,7 +56,7 @@ export function estimateCostUsd(
   const input =
     usage.inputTokens * price.input +
     usage.cacheWriteTokens * price.input * CACHE_WRITE_MULTIPLIER +
-    usage.cacheReadTokens * price.input * CACHE_READ_MULTIPLIER;
+    usage.cacheReadTokens * (price.cacheRead ?? price.input * CACHE_READ_MULTIPLIER);
   return (input + usage.outputTokens * price.output) / 1_000_000;
 }
 

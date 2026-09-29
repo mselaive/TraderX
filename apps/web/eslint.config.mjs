@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Compilaciones en otra carpeta (TRADEX_DIST_DIR en next.config.ts), como en .gitignore.
+    ".next-*/**",
   ]),
 ]);
 

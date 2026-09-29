@@ -3,16 +3,17 @@ import { clsx, type ClassValue } from "clsx";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
+import { Pause, TrendDown, TrendUp } from "@/components/icons";
 import { DIRECTION_LABEL, RISK_BG, RISK_LABEL, RISK_TEXT } from "@/lib/labels";
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
 
-/** Marca: tres velas en alza. */
-export function Logo({ href = "/" }: { href?: string }) {
+/** Marca sin enlace: tres velas en alza y el nombre. */
+export function LogoMark({ className }: { className?: string }) {
   return (
-    <Link href={href} className="flex items-center gap-2 rounded text-base font-semibold text-ink">
+    <span className={cn("flex items-center gap-2 text-base font-semibold text-ink", className)}>
       <svg viewBox="0 0 20 20" className="size-5 text-gold" aria-hidden>
         <path d="M4 7v10M10 3v14M16 1v12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         <rect x="2.5" y="10" width="3" height="5" rx="0.5" fill="currentColor" />
@@ -20,6 +21,15 @@ export function Logo({ href = "/" }: { href?: string }) {
         <rect x="14.5" y="3" width="3" height="8" rx="0.5" fill="currentColor" />
       </svg>
       Tradex
+    </span>
+  );
+}
+
+/** Marca con enlace a la portada (o al panel). */
+export function Logo({ href = "/" }: { href?: string }) {
+  return (
+    <Link href={href} className="rounded">
+      <LogoMark />
     </Link>
   );
 }
@@ -75,6 +85,11 @@ const fieldBase =
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
   return <input className={cn(fieldBase, className)} {...props} />;
+}
+
+/** Un texto de varias líneas, con el mismo estilo que Input (el alto lo dan las filas). */
+export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
+  return <textarea className={cn(fieldBase, "h-auto py-2 leading-snug", className)} {...props} />;
 }
 
 export function Select({ className, ...props }: ComponentProps<"select">) {
@@ -163,9 +178,90 @@ export function DirectionTag({ direction }: { direction: Direction }) {
   );
 }
 
+/** Long o Short en una píldora de color, con flecha para no depender sólo del color. */
+export function DirectionBadge({ direction, className }: { direction: Direction; className?: string }) {
+  const long = direction === "long";
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+        long ? "bg-bull/15 text-bull" : "bg-bear/15 text-bear",
+        className,
+      )}
+    >
+      {long ? <TrendUp className="size-3" /> : <TrendDown className="size-3" />}
+      {DIRECTION_LABEL[direction]}
+    </span>
+  );
+}
+
+/** Qué hacer con una moneda: entrar Long, entrar Short o esperar. */
+export type Verdict = Direction | "esperar";
+
+export function VerdictBadge({ verdict, className }: { verdict: Verdict; className?: string }) {
+  if (verdict !== "esperar") return <DirectionBadge direction={verdict} className={className} />;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-sm bg-raised px-1.5 py-0.5 text-xs font-medium whitespace-nowrap text-ink-2",
+        className,
+      )}
+    >
+      <Pause className="size-3" />
+      Esperar
+    </span>
+  );
+}
+
+/** Cifra con etiqueta: la etiqueta arriba en gris, el valor grande y una variación opcional. */
+export function StatTile({
+  label,
+  value,
+  children,
+  className,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  children?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("space-y-1", className)}>
+      <p className="text-xs text-ink-3">{label}</p>
+      <p className="text-lg font-semibold text-ink">{value}</p>
+      {children}
+    </div>
+  );
+}
+
+/** Título de una sección del panel, con su ancla para el menú de secciones. */
+export function SectionHeading({
+  id,
+  title,
+  description,
+  action,
+}: {
+  id?: string;
+  title: string;
+  description?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="space-y-1">
+        <h2 id={id} className="text-xl font-semibold text-ink">
+          {title}
+        </h2>
+        {description && <p className="max-w-2xl text-sm text-ink-2">{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
 /** Variación porcentual con color de vela. */
 export function Change({ value, className }: { value: number; className?: string }) {
-  const text = `${value > 0 ? "+" : ""}${new Intl.NumberFormat("es", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)}%`;
+  const text = `${value > 0 ? "+" : ""}${new Intl.NumberFormat("es", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "always" }).format(value)}%`;
   return (
     <span className={cn("tabular-nums", value > 0 ? "text-bull" : value < 0 ? "text-bear" : "text-ink-2", className)}>
       {text}

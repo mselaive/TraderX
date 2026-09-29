@@ -26,6 +26,18 @@ ANTHROPIC_API_KEY=sk-ant-...
 
 La API se paga aparte de una suscripción de Claude (Pro o Max).
 
+### Telegram (avisos) — listo
+El bot se llama **@TraderX_CL_Bot**. Se crea con **@BotFather** (`/newbot`) y el token va en `.env`.
+Si el token se filtra, en @BotFather usa `/revoke` y pega el nuevo.
+
+```
+TELEGRAM_BOT_TOKEN=123456789:ABC...
+TELEGRAM_BOT_USERNAME=TraderX_CL_Bot
+```
+
+Para que funcione, deja corriendo `npm run telegram`. Cada persona conecta su chat desde la web, en
+**Preferencias → Avisos por Telegram → Conectar Telegram**, y toca **Iniciar** en el bot.
+
 ### 2. GitHub (guardar el código)
 
 1. Crea tu cuenta en <https://github.com> si no tienes.
@@ -58,6 +70,6 @@ Estas claves no van en tu `.env` local: se configuran en Vercel (la web) y en el
 |---|---|---|
 | Vercel | Publicar la web | Al publicar |
 | Railway, Fly.io o Hetzner (región Europa) | Servidor 24/7 del motor | Cuando el briefing corra solo cada día |
-| Bot de Telegram (@BotFather) | Avisos del briefing | Fase 1 |
+| Bot de Telegram (@BotFather) | Avisos del briefing | Listo: @TraderX_CL_Bot |
 | Dominio | Dirección propia, por ejemplo `tradex.app` | Opcional |
 | CoinGecko Demo API | Evitar límites de uso en datos globales | Opcional |
