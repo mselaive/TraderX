@@ -7,6 +7,8 @@ export interface NewsItem {
   url: string;
   publishedAt: string;
   summary: string;
+  /** Foto de portada del artículo, si el feed la trae. */
+  image: string | null;
 }
 
 export const NEWS_FEEDS: ReadonlyArray<{ source: string; url: string }> = [
@@ -16,13 +18,34 @@ export const NEWS_FEEDS: ReadonlyArray<{ source: string; url: string }> = [
   { source: "The Block", url: "https://www.theblock.co/rss.xml" },
 ];
 
-const parser = new XMLParser({ ignoreAttributes: true, processEntities: true, htmlEntities: true });
+const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@_", processEntities: true, htmlEntities: true });
 
 function toText(value: unknown): string {
   if (typeof value === "string") return value;
   if (typeof value === "number") return String(value);
   if (value && typeof value === "object" && "#text" in value) return String((value as { "#text": unknown })["#text"]);
   return "";
+}
+
+/** Primera URL http(s) en el atributo url de un elemento (o lista de elementos) del feed. */
+function attributeUrl(value: unknown): string | null {
+  const list = Array.isArray(value) ? value : value ? [value] : [];
+  for (const entry of list) {
+    const url = entry && typeof entry === "object" ? (entry as Record<string, unknown>)["@_url"] : null;
+    if (typeof url === "string" && /^https?:\/\//.test(url)) return url;
+  }
+  return null;
+}
+
+function imageOf(raw: Record<string, unknown>): string | null {
+  const html = `${toText(raw.description)} ${toText(raw["content:encoded"])}`;
+  return (
+    attributeUrl(raw["media:content"]) ??
+    attributeUrl(raw["media:thumbnail"]) ??
+    attributeUrl(raw.enclosure) ??
+    /<img[^>]+src=["'](https?:\/\/[^"']+)/.exec(html)?.[1] ??
+    null
+  );
 }
 
 function stripHtml(html: string): string {
@@ -48,6 +71,7 @@ export function parseRss(xml: string, source: string): NewsItem[] {
       url: toText(raw.link).trim(),
       publishedAt: published.toISOString(),
       summary: stripHtml(toText(raw.description)).slice(0, 280),
+      image: imageOf(raw),
     });
   }
   return news;
@@ -129,16 +153,21 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Noticias que mencionan una moneda, por nombre o por su ticker en mayúsculas. */
-export function newsForAsset(baseAsset: string, items: readonly NewsItem[], max = 5): NewsItem[] {
+function mentions(baseAsset: string): (item: NewsItem) => boolean {
   const base = baseAsset.replace(/^\d+/, "");
   const names = COIN_NAMES[base] ?? [];
   const nameRegexes = names.map((n) => new RegExp(`(^|[^A-Za-z])${escapeRegExp(n)}([^A-Za-z]|$)`));
   // El ticker se busca respetando mayúsculas para no confundir "OP" o "SUI" con palabras comunes.
   const tickerRegex = base.length >= 3 ? new RegExp(`(^|[^A-Za-z])\\$?${escapeRegExp(base)}([^A-Za-z]|$)`) : null;
-  const matches = items.filter((item) => {
-    const text = `${item.title} ${item.summary}`;
-    return nameRegexes.some((r) => r.test(text)) || (tickerRegex?.test(item.title) ?? false);
-  });
-  return matches.slice(0, max);
+  return (item) => nameRegexes.some((r) => r.test(`${item.title} ${item.summary}`)) || (tickerRegex?.test(item.title) ?? false);
+}
+
+/** Noticias que mencionan una moneda, por nombre o por su ticker en mayúsculas. */
+export function newsForAsset(baseAsset: string, items: readonly NewsItem[], max = 5): NewsItem[] {
+  return items.filter(mentions(baseAsset)).slice(0, max);
+}
+
+/** Monedas conocidas que menciona una noticia (por nombre o ticker). */
+export function assetsInNews(item: NewsItem, candidates: readonly string[] = Object.keys(COIN_NAMES)): string[] {
+  return candidates.filter((base) => mentions(base)(item));
 }

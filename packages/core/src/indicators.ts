@@ -129,6 +129,81 @@ export function bollinger(closes: readonly number[], period = 20, mult = 2): Bol
   return { middle, upper, lower };
 }
 
+export interface AdxSeries {
+  adx: number[];
+  plusDi: number[];
+  minusDi: number[];
+}
+
+/**
+ * ADX de Wilder: qué tan fuerte es la tendencia (no su dirección). Sobre 20-25 hay tendencia;
+ * bajo 20 el mercado está de lado. +DI y −DI dicen quién manda: compradores o vendedores.
+ */
+export function adx(candles: readonly Candle[], period = 14): AdxSeries {
+  const n = candles.length;
+  const out: AdxSeries = { adx: nanArray(n), plusDi: nanArray(n), minusDi: nanArray(n) };
+  if (n <= period * 2) return out;
+  const tr = trueRange(candles);
+  let smoothTr = 0;
+  let smoothPlus = 0;
+  let smoothMinus = 0;
+  const dx = nanArray(n);
+  for (let i = 1; i < n; i++) {
+    const up = candles[i]!.high - candles[i - 1]!.high;
+    const down = candles[i - 1]!.low - candles[i]!.low;
+    const plusDm = up > down && up > 0 ? up : 0;
+    const minusDm = down > up && down > 0 ? down : 0;
+    if (i <= period) {
+      smoothTr += tr[i]!;
+      smoothPlus += plusDm;
+      smoothMinus += minusDm;
+      if (i < period) continue;
+    } else {
+      smoothTr = smoothTr - smoothTr / period + tr[i]!;
+      smoothPlus = smoothPlus - smoothPlus / period + plusDm;
+      smoothMinus = smoothMinus - smoothMinus / period + minusDm;
+    }
+    const plusDi = smoothTr === 0 ? 0 : (100 * smoothPlus) / smoothTr;
+    const minusDi = smoothTr === 0 ? 0 : (100 * smoothMinus) / smoothTr;
+    out.plusDi[i] = plusDi;
+    out.minusDi[i] = minusDi;
+    const sum = plusDi + minusDi;
+    dx[i] = sum === 0 ? 0 : (100 * Math.abs(plusDi - minusDi)) / sum;
+  }
+  // El primer ADX es el promedio de los primeros `period` DX; después se suaviza igual que el RSI.
+  let prev = 0;
+  for (let i = period; i < period * 2; i++) prev += dx[i]!;
+  prev /= period;
+  out.adx[period * 2 - 1] = prev;
+  for (let i = period * 2; i < n; i++) {
+    prev = (prev * (period - 1) + dx[i]!) / period;
+    out.adx[i] = prev;
+  }
+  return out;
+}
+
+/** Máximo de los últimos `period` valores (incluye el actual). */
+export function rollingMax(values: readonly number[], period: number): number[] {
+  const out = nanArray(values.length);
+  for (let i = period - 1; i < values.length; i++) {
+    let max = Number.NEGATIVE_INFINITY;
+    for (let j = i - period + 1; j <= i; j++) max = Math.max(max, values[j]!);
+    out[i] = max;
+  }
+  return out;
+}
+
+/** Mínimo de los últimos `period` valores (incluye el actual). */
+export function rollingMin(values: readonly number[], period: number): number[] {
+  const out = nanArray(values.length);
+  for (let i = period - 1; i < values.length; i++) {
+    let min = Number.POSITIVE_INFINITY;
+    for (let j = i - period + 1; j <= i; j++) min = Math.min(min, values[j]!);
+    out[i] = min;
+  }
+  return out;
+}
+
 /** Último valor finito de una serie, o NaN si no hay ninguno. */
 export function lastValue(values: readonly number[]): number {
   for (let i = values.length - 1; i >= 0; i--) {

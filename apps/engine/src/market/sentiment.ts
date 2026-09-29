@@ -1,3 +1,4 @@
+import { parseFearGreedHistory } from "@tradex/core";
 import { config } from "../config";
 import { fetchJson } from "../lib/http";
 
@@ -29,6 +30,11 @@ export async function getFearGreed(): Promise<FearGreed> {
     label: FEAR_GREED_LABELS[today.value_classification] ?? today.value_classification,
     previousValue: yesterday ? Number(yesterday.value) : null,
   };
+}
+
+/** Todo el historial diario del índice (desde 2018): día (medianoche UTC, en ms) → valor. */
+export async function getFearGreedHistory(): Promise<Map<number, number>> {
+  return parseFearGreedHistory(await fetchJson<unknown>("https://api.alternative.me/fng/?limit=0"));
 }
 
 export interface GlobalMarket {

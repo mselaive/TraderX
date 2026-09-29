@@ -1,11 +1,12 @@
-import type { AnalysisMode, AssetAnalysis, MarketRecap, TechnicalSnapshot } from "@tradex/core";
+import { STRATEGIES, type AnalysisMode, type AssetAnalysis, type MarketRecap, type TechnicalSnapshot } from "@tradex/core";
 import { fmtNum, fmtPct, fmtPrice, fmtUsdCompact } from "../lib/format";
 import type { AssetSnapshot, MarketSnapshot } from "../market/snapshot";
 import type { NewsItem } from "../market/news";
+import type { StrategyReport } from "../pipeline/strategies";
 
 // Cambia esta versión cada vez que edites un prompt: queda guardada junto a cada
 // idea para saber qué versión la generó y comparar resultados.
-export const PROMPT_VERSION = "2026-09-27.1";
+export const PROMPT_VERSION = "2026-09-29.1";
 
 const SHARED_RULES = `Contexto: Tradex es una app recreativa y educativa donde un grupo de amigos practica trading de futuros perpetuos cripto con dinero simulado. Nada de lo que escribas es asesoría financiera.
 
@@ -17,6 +18,8 @@ Reglas generales:
 - Escribe en español neutro, con frases cortas y claras.`;
 
 export const RECAP_SYSTEM = `Eres el analista de mercado de Tradex. Tu trabajo es resumir el estado del mercado cripto de las últimas 24 horas para el briefing del día.
+
+En headlines elige entre 3 y 6 noticias de los titulares entregados: las que más pueden mover el precio de BTC, del mercado completo o de una moneda grande. Traduce el titular al español, copia la fuente y el enlace tal como vienen, resume qué pasó con los datos concretos, explica en una frase por qué importa, y clasifica su impacto y su tema. Ordénalas de mayor a menor impacto. No inventes noticias que no estén en los datos.
 
 ${SHARED_RULES}`;
 
@@ -77,7 +80,10 @@ function describeTechnical(label: string, t: TechnicalSnapshot | null): string {
 function describeNews(items: readonly NewsItem[]): string {
   if (items.length === 0) return "(sin noticias recientes de esta moneda)";
   return items
-    .map((n) => `<noticia fuente="${n.source}" fecha="${n.publishedAt}">${n.title}${n.summary ? ` — ${n.summary}` : ""}</noticia>`)
+    .map(
+      (n) =>
+        `<noticia fuente="${n.source}" fecha="${n.publishedAt}" enlace="${n.url}">${n.title}${n.summary ? ` — ${n.summary}` : ""}</noticia>`,
+    )
     .join("\n");
 }
 
@@ -147,6 +153,25 @@ export function analystPrompt(asset: AssetSnapshot): string {
 
 export function strategistInstruction(mode: AnalysisMode): string {
   return `Propón las operaciones de hoy para el modo ${mode}. ${MODE_GUIDE[mode]}`;
+}
+
+/** Señales de hoy de las estrategias con reglas, con su resultado en la prueba con el pasado. */
+export function strategiesBlock(report: StrategyReport): string {
+  const summaries = new Map(report.summaries.map((s) => [s.strategy, s]));
+  const accepted = report.signals.filter((s) => s.accepted);
+  const lines = [
+    "<estrategias_probadas>",
+    "Estrategias de reglas fijas, probadas con años de velas diarias de Binance (con comisiones y funding). Si una idea tuya coincide con una de estas señales, tiene evidencia a favor; si va en contra, explica por qué.",
+  ];
+  if (accepted.length === 0) lines.push("- Hoy ninguna señal pasa los filtros.");
+  for (const s of accepted) {
+    const summary = summaries.get(s.strategy)!;
+    lines.push(
+      `- ${s.symbol} ${s.direction} por ${STRATEGIES[s.strategy].name}: ${s.reason} Entrada ${fmtPrice(s.entry)}, stop ${fmtPrice(s.stop)}, objetivo ${fmtPrice(s.target)}. La estrategia ganó ${fmtNum(summary.stats.winRatePct, 0)}% de ${summary.stats.trades} operaciones (${fmtPct(summary.stats.avg)} en promedio).`,
+    );
+  }
+  lines.push("</estrategias_probadas>");
+  return lines.join("\n");
 }
 
 /** Análisis de todas las monedas en un bloque; es igual para los tres modos. */

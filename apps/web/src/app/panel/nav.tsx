@@ -6,6 +6,10 @@ import { cn } from "@/components/ui";
 
 const LINKS = [
   { href: "/panel", label: "Briefing" },
+  { href: "/panel/operaciones", label: "Operaciones" },
+  { href: "/panel/estrategias", label: "Estrategias" },
+  { href: "/panel/patrones", label: "Patrones" },
+  { href: "/panel/noticias", label: "Noticias" },
   { href: "/panel/ligas", label: "Ligas" },
   { href: "/panel/preferencias", label: "Preferencias" },
 ];

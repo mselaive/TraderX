@@ -1,3 +1,4 @@
+import { CoinIcon } from "@/components/coin-icon";
 import { Change } from "@/components/ui";
 import { getMarketStrip } from "@/lib/data";
 import { formatNumber, formatPrice } from "@/lib/format";
@@ -13,7 +14,8 @@ export async function MarketTicker({ timeZone }: { timeZone: string }) {
       <div className="mx-auto flex max-w-6xl items-center gap-6 px-4">
         <ul className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]" aria-label="Precios de la última foto del mercado">
           {strip.tickers.map((t) => (
-            <li key={t.symbol} className="flex shrink-0 items-baseline gap-2 border-r border-rule py-2 pr-4 pl-4 first:pl-0 text-xs">
+            <li key={t.symbol} className="flex shrink-0 items-center gap-2 border-r border-rule py-2 pr-4 pl-4 first:pl-0 text-xs">
+              <CoinIcon symbol={t.symbol} image={t.image} size={16} />
               <span className="font-semibold text-ink">{t.baseAsset}</span>
               <span className="text-ink-2 tabular-nums">{formatPrice(t.lastPrice)}</span>
               <Change value={t.change24hPct} />

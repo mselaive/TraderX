@@ -13,6 +13,9 @@ export interface UniverseAsset {
   lastPrice: number;
   change24hPct: number;
   quoteVolume24h: number;
+  /** Cuándo empezó a operar en Binance y cuándo deja de operar (ms), para los filtros. */
+  onboardDate: number | null;
+  deliveryDate: number | null;
 }
 
 /** Los perpetuos más líquidos por volumen de las últimas 24 horas. */
@@ -25,14 +28,19 @@ export async function buildUniverse(size: number): Promise<UniverseAsset[]> {
     })
     .sort((a, b) => b.quoteVolume - a.quoteVolume)
     .slice(0, size)
-    .map((t, i) => ({
-      symbol: t.symbol,
-      baseAsset: contracts.get(t.symbol)!.baseAsset,
-      rank: i + 1,
-      lastPrice: t.lastPrice,
-      change24hPct: t.changePct,
-      quoteVolume24h: t.quoteVolume,
-    }));
+    .map((t, i) => {
+      const contract = contracts.get(t.symbol)!;
+      return {
+        symbol: t.symbol,
+        baseAsset: contract.baseAsset,
+        rank: i + 1,
+        lastPrice: t.lastPrice,
+        change24hPct: t.changePct,
+        quoteVolume24h: t.quoteVolume,
+        onboardDate: contract.onboardDate,
+        deliveryDate: contract.deliveryDate,
+      };
+    });
 }
 
 export interface ScreenInput {
@@ -61,15 +69,27 @@ export function interestScore({ rank, universeSize, daily, fundingRate }: Screen
 // briefing no quede sólo con monedas chicas que subieron mucho.
 const CORE_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT"];
 
-export function selectForAnalysis<T extends { symbol: string; interest: number }>(candidates: readonly T[], count: number): T[] {
+// Las monedas con señal de una estrategia se analizan siempre (pueden pasarse del cupo hasta en esto).
+const MAX_EXTRA_FOR_SIGNALS = 5;
+
+export function selectForAnalysis<T extends { symbol: string; interest: number }>(
+  candidates: readonly T[],
+  count: number,
+  priority: ReadonlySet<string> = new Set(),
+): T[] {
   const coreLimit = Math.max(2, Math.floor(count / 2));
   const core = CORE_SYMBOLS.map((symbol) => candidates.find((c) => c.symbol === symbol))
     .filter((c): c is T => c !== undefined)
     .slice(0, coreLimit);
-  const coreSymbols = new Set(core.map((c) => c.symbol));
-  const rest = candidates
-    .filter((c) => !coreSymbols.has(c.symbol))
+  const chosen = new Set(core.map((c) => c.symbol));
+  const signaled = candidates
+    .filter((c) => priority.has(c.symbol) && !chosen.has(c.symbol))
     .sort((a, b) => b.interest - a.interest)
-    .slice(0, Math.max(0, count - core.length));
-  return [...core, ...rest];
+    .slice(0, Math.max(0, count - core.length) + MAX_EXTRA_FOR_SIGNALS);
+  for (const c of signaled) chosen.add(c.symbol);
+  const rest = candidates
+    .filter((c) => !chosen.has(c.symbol))
+    .sort((a, b) => b.interest - a.interest)
+    .slice(0, Math.max(0, count - core.length - signaled.length));
+  return [...core, ...signaled, ...rest];
 }

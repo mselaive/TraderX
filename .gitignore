@@ -9,13 +9,15 @@ node_modules/
 # Builds y salidas
 dist/
 .next/
+.next-*/
 out/
 coverage/
 *.tsbuildinfo
 next-env.d.ts
 
-# Reportes generados por el motor
+# Reportes e historial de mercado generados por el motor
 apps/engine/reports/
+apps/engine/data/
 
 # Sistema y editores
 .DS_Store
@@ -30,3 +32,6 @@ supabase/.branches/
 
 # Configuración local de herramientas
 .claude/
+
+# Briefings escritos a mano (plantillas con datos del mercado)
+apps/engine/manual/

@@ -1,6 +1,6 @@
 "use server";
 
-import { ANALYSIS_MODES, HORIZONS, RISK_LEVELS } from "@tradex/core";
+import { ANALYSIS_MODES, HORIZONS, PROTECTION_LIMITS, PROTECTION_MODES, RISK_LEVELS, parseProtections } from "@tradex/core";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -85,4 +85,60 @@ export async function savePreferences(_prev: FormState, formData: FormData): Pro
   revalidatePath("/panel", "layout");
   if (onboarding) redirect("/panel");
   return { status: "success", message: "Preferencias guardadas." };
+}
+
+const limit = (key: keyof typeof PROTECTION_LIMITS, label: string) => {
+  const [min, max] = PROTECTION_LIMITS[key];
+  // Un campo vacío no es 0: en las reglas que se apagan con 0, borrarlo apagaría la regla sin querer.
+  return z
+    .string()
+    .trim()
+    .min(1, `${label}: escribe un número.`)
+    .pipe(
+      z.coerce.number<string>(`${label}: escribe un número.`).int(`${label}: usa un número entero.`).min(min, `${label}: mínimo ${min}.`).max(max, `${label}: máximo ${max}.`),
+    );
+};
+
+const protectionsSchema = z.object({
+  mode: z.enum(PROTECTION_MODES, "Elige si los frenos avisan o bloquean."),
+  stopStreak: limit("stopStreak", "Racha de stops"),
+  stopWindowHours: limit("stopWindowHours", "Ventana de la racha"),
+  pauseHours: limit("pauseHours", "Duración de la pausa"),
+  maxDrawdownPct: limit("maxDrawdownPct", "Caída máxima"),
+  drawdownWindowDays: limit("drawdownWindowDays", "Días de la caída"),
+  cooldownHours: limit("cooldownHours", "Enfriamiento"),
+  losingTradesPerCoin: limit("losingTradesPerCoin", "Moneda perdedora"),
+  maxOpenPositions: limit("maxOpenPositions", "Máximo de operaciones abiertas"),
+  maxOpenRiskPct: limit("maxOpenRiskPct", "Riesgo abierto máximo"),
+});
+
+/** Guarda los frenos de seguridad (como las "protections" de los bots de trading). */
+export async function saveProtections(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const keys = [
+    "mode",
+    "stopStreak",
+    "stopWindowHours",
+    "pauseHours",
+    "maxDrawdownPct",
+    "drawdownWindowDays",
+    "cooldownHours",
+    "losingTradesPerCoin",
+    "maxOpenPositions",
+    "maxOpenRiskPct",
+  ];
+  const raw = Object.fromEntries(keys.map((key) => [key, String(formData.get(key) ?? "")]));
+  const parsed = protectionsSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { status: "error", message: parsed.error.issues[0]?.message ?? "Revisa los campos.", fieldErrors: fieldErrorsFrom(parsed.error.issues), values: raw };
+  }
+  const settings = parseProtections({ ...parsed.data, enabled: formData.get("enabled") === "on" });
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("trader_profiles")
+    .update({ protections: { ...settings }, updated_at: new Date().toISOString() })
+    .eq("user_id", user.id);
+  if (error) return { status: "error", message: "No pudimos guardar los frenos. Intenta de nuevo.", values: raw };
+  revalidatePath("/panel", "layout");
+  return { status: "success", message: settings.enabled ? "Frenos guardados." : "Frenos apagados." };
 }

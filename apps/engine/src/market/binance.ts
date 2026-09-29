@@ -33,12 +33,18 @@ interface ExchangeInfoResponse {
     contractType: string;
     status: string;
     underlyingType?: string;
+    onboardDate?: number;
+    deliveryDate?: number;
   }>;
 }
 
 export interface PerpetualContract {
   symbol: string;
   baseAsset: string;
+  /** Cuándo empezó a operar en Binance (ms). */
+  onboardDate: number | null;
+  /** Cuándo deja de operar (ms). En un perpetuo normal es una fecha muy lejana; si Binance anuncia que lo saca, se acerca. */
+  deliveryDate: number | null;
 }
 
 /** Contratos perpetuos en USDT que están operando y cuyo subyacente es una criptomoneda. */
@@ -48,7 +54,12 @@ export async function getPerpetualContracts(): Promise<Map<string, PerpetualCont
   for (const s of info.symbols) {
     if (s.contractType !== "PERPETUAL" || s.status !== "TRADING" || s.quoteAsset !== "USDT") continue;
     if (s.underlyingType && s.underlyingType !== "COIN") continue;
-    contracts.set(s.symbol, { symbol: s.symbol, baseAsset: s.baseAsset });
+    contracts.set(s.symbol, {
+      symbol: s.symbol,
+      baseAsset: s.baseAsset,
+      onboardDate: typeof s.onboardDate === "number" ? s.onboardDate : null,
+      deliveryDate: typeof s.deliveryDate === "number" ? s.deliveryDate : null,
+    });
   }
   return contracts;
 }
@@ -79,13 +90,9 @@ export async function get24hTickers(): Promise<Ticker24h[]> {
 
 type KlineRow = [number, string, string, string, string, string, number, string, number, string, string, string];
 
-export type KlineInterval = "1h" | "4h" | "1d";
+export type KlineInterval = "5m" | "15m" | "1h" | "4h" | "1d";
 
-/** Velas cerradas (descarta la vela que todavía está en curso). */
-export async function getKlines(symbol: string, interval: KlineInterval, limit: number): Promise<Candle[]> {
-  const rows = await get<KlineRow[]>(
-    `/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=${limit + 1}`,
-  );
+function toClosedCandles(rows: KlineRow[]): Candle[] {
   const now = Date.now();
   return rows
     .map((r) => ({
@@ -98,8 +105,46 @@ export async function getKlines(symbol: string, interval: KlineInterval, limit: 
       closeTime: r[6],
       quoteVolume: Number(r[7]),
     }))
-    .filter((c) => c.closeTime < now)
-    .slice(-limit);
+    .filter((c) => c.closeTime < now);
+}
+
+/** Velas cerradas (descarta la vela que todavía está en curso). */
+export async function getKlines(symbol: string, interval: KlineInterval, limit: number): Promise<Candle[]> {
+  const rows = await get<KlineRow[]>(
+    `/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=${limit + 1}`,
+  );
+  return toClosedCandles(rows).slice(-limit);
+}
+
+/** Velas cerradas desde un momento dado (hasta 1.500 por llamada). */
+export async function getKlinesFrom(symbol: string, interval: KlineInterval, startTime: number, limit = 1500): Promise<Candle[]> {
+  const rows = await get<KlineRow[]>(
+    `/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=${interval}&startTime=${Math.floor(startTime)}&limit=${limit}`,
+  );
+  return toClosedCandles(rows);
+}
+
+interface FundingRateRow {
+  fundingTime: number;
+  fundingRate: string;
+  markPrice?: string;
+}
+
+export interface FundingRateEvent {
+  time: number;
+  rate: number;
+  markPrice: number | null;
+}
+
+/** Historial de tasas de funding desde un momento dado (hasta 1.000 por llamada, de la más antigua a la más nueva). */
+export async function getFundingRatesFrom(symbol: string, startTime: number, limit = 1000): Promise<FundingRateEvent[]> {
+  const rows = await get<FundingRateRow[]>(
+    `/fapi/v1/fundingRate?symbol=${encodeURIComponent(symbol)}&startTime=${Math.floor(startTime)}&limit=${limit}`,
+  );
+  return rows
+    .map((r) => ({ time: r.fundingTime, rate: Number(r.fundingRate), markPrice: r.markPrice ? Number(r.markPrice) || null : null }))
+    .filter((e) => Number.isFinite(e.rate))
+    .sort((a, b) => a.time - b.time);
 }
 
 interface PremiumIndexResponse {

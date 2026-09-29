@@ -19,10 +19,19 @@ function positiveInt(name: string, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+function effort(name: string, fallback: (typeof EFFORTS)[number]): (typeof EFFORTS)[number] {
+  const value = str(name);
+  return (EFFORTS as readonly string[]).includes(value) ? (value as (typeof EFFORTS)[number]) : fallback;
+}
+
 export const config = {
   anthropicApiKey: str("ANTHROPIC_API_KEY"),
   modelScan: str("TRADEX_MODEL_SCAN", "claude-sonnet-5"),
-  modelIdeas: str("TRADEX_MODEL_IDEAS", "claude-opus-5"),
+  modelIdeas: str("TRADEX_MODEL_IDEAS", "claude-opus-5-5"),
+  /** Esfuerzo de la IA al crear ideas. En Opus 5.5, "medium" rinde más que "high" en Opus 5. */
+  effortIdeas: effort("TRADEX_EFFORT_IDEAS", "medium"),
   supabaseUrl: str("NEXT_PUBLIC_SUPABASE_URL"),
   supabaseSecretKey: str("SUPABASE_SECRET_KEY"),
   databaseUrl: str("DATABASE_URL"),
@@ -31,7 +40,12 @@ export const config = {
   universeSize: positiveInt("TRADEX_UNIVERSE_SIZE", 30),
   analyzeCount: positiveInt("TRADEX_ANALYZE_COUNT", 15),
   maxIdeaLeverage: positiveInt("TRADEX_MAX_IDEA_LEVERAGE", 10),
+  telegramToken: str("TELEGRAM_BOT_TOKEN"),
+  /** Dirección de la web, para los enlaces de los mensajes de Telegram. */
+  siteUrl: str("NEXT_PUBLIC_SITE_URL", "http://localhost:3000").replace(/\/$/, ""),
   reportsDir: path.join(ROOT_DIR, "apps", "engine", "reports"),
+  /** Historial de velas y funding guardado en disco (para no descargarlo entero cada día). */
+  dataDir: path.join(ROOT_DIR, "apps", "engine", "data"),
   migrationsDir: path.join(ROOT_DIR, "supabase", "migrations"),
 };
 
